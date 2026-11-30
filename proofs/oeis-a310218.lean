@@ -1,5 +1,6 @@
 import OMAStatements.S_oeis_a310218
 
+-- Original proof by @jleguina.
 namespace OMA.S_oeis_a310218
 
 
@@ -57,23 +58,25 @@ def pot (v : V) (i : Fin 10) : ℤ := Ac i * v.1 + Bc i * v.2.1 + Cc v.2.2 i
 /-- The largest facet potential at v. -/
 def F (v : V) : ℤ := max (max (max (max (max (max (max (max (max (pot v 0) (pot v 1)) (pot v 2)) (pot v 3)) (pot v 4)) (pot v 5)) (pot v 6)) (pot v 7)) (pot v 8)) (pot v 9)
 
-theorem le_F0 (v : V) : pot v 0 ≤ F v := le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_refl _)))))))))
-theorem le_F1 (v : V) : pot v 1 ≤ F v := le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_right _ _))))))))
-theorem le_F2 (v : V) : pot v 2 ≤ F v := le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_right _ _)))))))
-theorem le_F3 (v : V) : pot v 3 ≤ F v := le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_right _ _))))))
-theorem le_F4 (v : V) : pot v 4 ≤ F v := le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_right _ _)))))
-theorem le_F5 (v : V) : pot v 5 ≤ F v := le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_right _ _))))
-theorem le_F6 (v : V) : pot v 6 ≤ F v := le_max_of_le_left (le_max_of_le_left (le_max_of_le_left (le_max_right _ _)))
-theorem le_F7 (v : V) : pot v 7 ≤ F v := le_max_of_le_left (le_max_of_le_left (le_max_right _ _))
-theorem le_F8 (v : V) : pot v 8 ≤ F v := le_max_of_le_left (le_max_right _ _)
-theorem le_F9 (v : V) : pot v 9 ≤ F v := le_max_right _ _
-
 theorem le_F (v : V) (i : Fin 10) : pot v i ≤ F v := by
-  fin_cases i
-  exacts [le_F0 v, le_F1 v, le_F2 v, le_F3 v, le_F4 v, le_F5 v, le_F6 v, le_F7 v, le_F8 v, le_F9 v]
+  unfold F
+  generalize pot v = g
+  fin_cases i <;> simp only [le_max_iff]
+  all_goals repeat' first | exact le_rfl | exact Or.inr le_rfl | left
 
-theorem F_le (v : V) (t : ℤ) (h0 : pot v 0 ≤ t) (h1 : pot v 1 ≤ t) (h2 : pot v 2 ≤ t) (h3 : pot v 3 ≤ t) (h4 : pot v 4 ≤ t) (h5 : pot v 5 ≤ t) (h6 : pot v 6 ≤ t) (h7 : pot v 7 ≤ t) (h8 : pot v 8 ≤ t) (h9 : pot v 9 ≤ t) : F v ≤ t :=
-  max_le (max_le (max_le (max_le (max_le (max_le (max_le (max_le (max_le (h0) h1) h2) h3) h4) h5) h6) h7) h8) h9
+theorem le_F0 (v : V) : pot v 0 ≤ F v := le_F v 0
+theorem le_F1 (v : V) : pot v 1 ≤ F v := le_F v 1
+theorem le_F2 (v : V) : pot v 2 ≤ F v := le_F v 2
+theorem le_F3 (v : V) : pot v 3 ≤ F v := le_F v 3
+theorem le_F4 (v : V) : pot v 4 ≤ F v := le_F v 4
+theorem le_F5 (v : V) : pot v 5 ≤ F v := le_F v 5
+theorem le_F6 (v : V) : pot v 6 ≤ F v := le_F v 6
+theorem le_F7 (v : V) : pot v 7 ≤ F v := le_F v 7
+theorem le_F8 (v : V) : pot v 8 ≤ F v := le_F v 8
+theorem le_F9 (v : V) : pot v 9 ≤ F v := le_F v 9
+
+theorem F_le (v : V) (t : ℤ) (h0 : pot v 0 ≤ t) (h1 : pot v 1 ≤ t) (h2 : pot v 2 ≤ t) (h3 : pot v 3 ≤ t) (h4 : pot v 4 ≤ t) (h5 : pot v 5 ≤ t) (h6 : pot v 6 ≤ t) (h7 : pot v 7 ≤ t) (h8 : pot v 8 ≤ t) (h9 : pot v 9 ≤ t) : F v ≤ t := by
+  simp [F, max_le_iff, *]
 
 theorem F_le_all (v : V) (t : ℤ) (h : ∀ i, pot v i ≤ t) : F v ≤ t :=
   F_le v t (h 0) (h 1) (h 2) (h 3) (h 4) (h 5) (h 6) (h 7) (h 8) (h 9)
@@ -1543,18 +1546,18 @@ def dv (t : ℕ) : ℕ := dtabV (t % 7)
 def b (n : ℕ) : ℕ :=
   if n < 1 then initV n else dv (n - 1) * ((n - 1) / 7) + tblV ((n - 1) % 7)
 
-theorem b_step (n : ℕ) (hn : 1 ≤ n) : b (n + 7) = b n + dv (n - 1) := by
-  rw [b, b, if_neg (show ¬ (n + 7 < 1) by omega), if_neg (show ¬ (n < 1) by omega),
-    show n + 7 - 1 = n - 1 + 7 by omega, dv, dv, Nat.add_mod_right,
-    Nat.add_div_right _ (by norm_num : 0 < 7)]
-  ring
-
-theorem b_shift (n : ℕ) (hn : 1 ≤ n) : b (n + 126) = b n + 18 * dv (n - 1) := by
-  rw [b, b, if_neg (show ¬ (n + 126 < 1) by omega), if_neg (show ¬ (n < 1) by omega),
-    show n + 126 - 1 = n - 1 + 7 * 18 by omega, dv, dv, Nat.add_mul_mod_self_left,
+private theorem b_shift_mul (n k : ℕ) (hn : 1 ≤ n) :
+    b (n + 7 * k) = b n + k * dv (n - 1) := by
+  rw [b, b, if_neg (show ¬ (n + 7 * k < 1) by omega), if_neg (by omega : ¬ n < 1),
+    show n + 7 * k - 1 = n - 1 + 7 * k by omega, dv, dv, Nat.add_mul_mod_self_left,
     Nat.add_mul_div_left _ _ (by norm_num : 0 < 7)]
   ring
 
+theorem b_step (n : ℕ) (hn : 1 ≤ n) : b (n + 7) = b n + dv (n - 1) := by
+  simpa using b_shift_mul n 1 hn
+
+theorem b_shift (n : ℕ) (hn : 1 ≤ n) : b (n + 126) = b n + 18 * dv (n - 1) :=
+  b_shift_mul n 18 hn
 /-- b on the residue class of 1 + j mod 7. -/
 theorem b_res (k j : ℕ) (hj : j < 7) : b (7 * k + (1 + j)) = dv j * k + tblV j := by
   rw [b, if_neg (show ¬ (7 * k + (1 + j) < 1) by omega),
@@ -1602,15 +1605,18 @@ theorem period_facts (r : ℕ) (hr : r < 126) :
     (sumR 9 fun s => sumR 10 fun i => cond (divN s i r) (lenN s i r - wN s i) 0) = b (6 + r) ∧
     (sumR 9 fun s => sumR 10 fun i => cond (divN s i r) (mhkV i) 0) = 18 * dv (5 + r) := by
   have h : periodR r = true := by
-    rcases (show r < 16 ∨ (16 ≤ r ∧ r < 32) ∨ (32 ≤ r ∧ r < 48) ∨ (48 ≤ r ∧ r < 64) ∨ (64 ≤ r ∧ r < 80) ∨ (80 ≤ r ∧ r < 96) ∨ (96 ≤ r ∧ r < 112) ∨ 112 ≤ r by omega) with h | h | h | h | h | h | h | h
-    · exact allI_get _ _ _ periodK0.down r (by omega) (by omega)
-    · exact allI_get _ _ _ periodK1.down r (by omega) (by omega)
-    · exact allI_get _ _ _ periodK2.down r (by omega) (by omega)
-    · exact allI_get _ _ _ periodK3.down r (by omega) (by omega)
-    · exact allI_get _ _ _ periodK4.down r (by omega) (by omega)
-    · exact allI_get _ _ _ periodK5.down r (by omega) (by omega)
-    · exact allI_get _ _ _ periodK6.down r (by omega) (by omega)
-    · exact allI_get _ _ _ periodK7.down r (by omega) (by omega)
+    have chunk (q : ℕ) (hq : q < 8) :
+        allI (16 * q) (if q = 7 then 14 else 16) periodR = true := by
+      interval_cases q
+      · exact periodK0.down
+      · exact periodK1.down
+      · exact periodK2.down
+      · exact periodK3.down
+      · exact periodK4.down
+      · exact periodK5.down
+      · exact periodK6.down
+      · exact periodK7.down
+    exact allI_get _ _ _ (chunk (r / 16) (by omega)) r (by omega) (by split_ifs <;> omega)
   simp only [periodR, Bool.and_eq_true, Nat.beq_eq, Nat.add_eq, Nat.mul_eq, Nat.sub_eq] at h
   obtain ⟨⟨h1, h2⟩, h3⟩ := h
   refine ⟨fun s hs i hi hd => ?_, h2, h3⟩
@@ -1859,13 +1865,13 @@ theorem a_closed0 (k : ℕ) :
   obtain ⟨c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := closedK0.down
   simp only [a_eq_b]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [show 7 * k + 1 = 7 * k + (1 + 0) from rfl, b_res k 0 (by decide), c0, c1]
-  · rw [show 7 * k + 2 = 7 * k + (1 + 1) from rfl, b_res k 1 (by decide), c2, c3]
-  · rw [show 7 * k + 3 = 7 * k + (1 + 2) from rfl, b_res k 2 (by decide), c4, c5]
-  · rw [show 7 * k + 4 = 7 * k + (1 + 3) from rfl, b_res k 3 (by decide), c6, c7]
-  · rw [show 7 * k + 5 = 7 * k + (1 + 4) from rfl, b_res k 4 (by decide), c8, c9]
-  · rw [show 7 * k + 6 = 7 * k + (1 + 5) from rfl, b_res k 5 (by decide), c10, c11]
-  · rw [show 7 * k + 7 = 7 * k + (1 + 6) from rfl, b_res k 6 (by decide), c12, c13]
+  · rw [b_res k 0 (by decide), c0, c1]
+  · rw [b_res k 1 (by decide), c2, c3]
+  · rw [b_res k 2 (by decide), c4, c5]
+  · rw [b_res k 3 (by decide), c6, c7]
+  · rw [b_res k 4 (by decide), c8, c9]
+  · rw [b_res k 5 (by decide), c10, c11]
+  · rw [b_res k 6 (by decide), c12, c13]
 
 /-- The closed form per residue of n mod 7, for n ≥ 1. -/
 theorem a_closed (k : ℕ) :
@@ -1895,14 +1901,11 @@ def drec_baseK : PLift (∀ t : ℕ, t < 7 → dv (t + 14) + dv (t + 0) = 2 * dv
 
 theorem drec_base : ∀ t : ℕ, t < 7 → dv (t + 14) + dv (t + 0) = 2 * dv (t + 7) := drec_baseK.down
 
-theorem drec (t : ℕ) : (dv (t + 14) : ℤ) = 2 * (dv (t + 7) : ℤ) - (dv (t + 0) : ℤ) := by
-  have e : ∀ o : ℕ, dv (t + o) = dv (t % 7 + o) := fun o => by
-    rw [dv, dv, Nat.mod_add_mod]
-  rw [e 0, e 7, e 14]
-  have h := congrArg (Nat.cast : ℕ → ℤ) (drec_base (t % 7) (Nat.mod_lt _ (by norm_num)))
-  push_cast at h
-  linarith
+private theorem dv_period (t : ℕ) : dv (t + 7) = dv t := by simp [dv]
 
+theorem drec (t : ℕ) : (dv (t + 14) : ℤ) = 2 * (dv (t + 7) : ℤ) - (dv (t + 0) : ℤ) := by
+  simp only [show t + 14 = t + 7 + 7 from rfl, dv_period, add_zero]
+  ring
 /-! The recurrence on its first 7 terms, by the kernel (negative terms moved across). -/
 
 def recur_baseK : PLift (∀ q : ℕ, q < 7 → b (q + 15) + b (q + 1) = 2 * b (q + 8)) :=
@@ -1911,32 +1914,13 @@ def recur_baseK : PLift (∀ q : ℕ, q < 7 → b (q + 15) + b (q + 1) = 2 * b (
 theorem recur_base : ∀ q : ℕ, q < 7 → b (q + 15) + b (q + 1) = 2 * b (q + 8) := recur_baseK.down
 
 theorem b_recur (q : ℕ) : (b (q + 15) : ℤ) = 2 * b (q + 8) - b (q + 1) := by
-  induction q using Nat.strong_induction_on with
-  | _ q ih =>
-    rcases (show q < 7 ∨ 7 ≤ q by omega) with hq | hq
-    · have h := congrArg (Nat.cast : ℕ → ℤ) (recur_base q hq)
-      push_cast at h
-      linarith
-    · obtain ⟨v, rfl⟩ : ∃ v, q = v + 7 := ⟨q - 7, by omega⟩
-      have h0 : (b (v + 15) : ℤ) = 2 * b (v + 8) - b (v + 1) := ih (v + 0) (by omega)
-      have hd := drec v
-      have s1 : (b (v + 8) : ℤ) = b (v + 1) + dv (v + 0) := by
-        have h := b_step (v + 1) (le_trans (by decide : 1 ≤ 1) (Nat.le_add_left _ v))
-        rw [show v + 1 + 7 = v + 8 from Nat.add_assoc _ _ _,
-          show v + 1 - 1 = v + 0 from Nat.add_sub_assoc (by decide : 1 ≤ 1) v] at h
-        exact_mod_cast h
-      have s8 : (b (v + 15) : ℤ) = b (v + 8) + dv (v + 7) := by
-        have h := b_step (v + 8) (le_trans (by decide : 1 ≤ 8) (Nat.le_add_left _ v))
-        rw [show v + 8 + 7 = v + 15 from Nat.add_assoc _ _ _,
-          show v + 8 - 1 = v + 7 from Nat.add_sub_assoc (by decide : 1 ≤ 8) v] at h
-        exact_mod_cast h
-      have s15 : (b (v + 22) : ℤ) = b (v + 15) + dv (v + 14) := by
-        have h := b_step (v + 15) (le_trans (by decide : 1 ≤ 15) (Nat.le_add_left _ v))
-        rw [show v + 15 + 7 = v + 22 from Nat.add_assoc _ _ _,
-          show v + 15 - 1 = v + 14 from Nat.add_sub_assoc (by decide : 1 ≤ 15) v] at h
-        exact_mod_cast h
-      show (b (v + 22) : ℤ) = 2 * b (v + 15) - b (v + 8)
-      linear_combination s15 - (2) * s8 - (-1) * s1 + h0 + hd
+  have step (t : ℕ) : b (t + 8) = b (t + 1) + dv t := by
+    simpa using b_step (t + 1) (Nat.succ_pos t)
+  have h₁ := step q
+  have h₂ := step (q + 7)
+  rw [dv_period] at h₂
+  change b (q + 15) = b (q + 8) + dv q at h₂
+  omega
 
 /-- The recurrence. -/
 theorem recur : ∀ n : ℕ, 14 < n → (a n : ℤ) = 2 * a (n - 7) - a (n - 14) := by
@@ -1994,11 +1978,11 @@ theorem gf_low (n : ℕ) (hn : n < 15) :
 theorem gf_high (q : ℕ) :
     1 * (b (q + 15) : ℚ) - 2 * (if 7 ≤ q + 15 then (b (q + 15 - 7) : ℚ) else 0) + 1 * (if 14 ≤ q + 15 then (b (q + 15 - 14) : ℚ) else 0) =
       (if q + 15 = 0 then (1 : ℚ) else 0) * 1 + (if q + 15 = 1 then (1 : ℚ) else 0) * 3 + (if q + 15 = 2 then (1 : ℚ) else 0) * 7 + (if q + 15 = 3 then (1 : ℚ) else 0) * 12 + (if q + 15 = 4 then (1 : ℚ) else 0) * 14 + (if q + 15 = 5 then (1 : ℚ) else 0) * 21 + (if q + 15 = 6 then (1 : ℚ) else 0) * 25 + (if q + 15 = 7 then (1 : ℚ) else 0) * 24 + (if q + 15 = 8 then (1 : ℚ) else 0) * 23 + (if q + 15 = 9 then (1 : ℚ) else 0) * 21 + (if q + 15 = 10 then (1 : ℚ) else 0) * 16 + (if q + 15 = 11 then (1 : ℚ) else 0) * 12 + (if q + 15 = 12 then (1 : ℚ) else 0) * 7 + (if q + 15 = 13 then (1 : ℚ) else 0) * 3 + (if q + 15 = 14 then (1 : ℚ) else 0) * 1 := by
-  have h : (b (q + 15) : ℤ) = 2 * b (q + 8) - b (q + 1) := b_recur (q + 0)
-  have hq := congrArg (fun z : ℤ => (z : ℚ)) h
-  push_cast at hq
-  simp only [show q + 15 - 7 = q + 8 from Nat.add_sub_assoc (by decide : 7 ≤ 15) q, show q + 15 - 14 = q + 1 from Nat.add_sub_assoc (by decide : 14 ≤ 15) q, show 7 ≤ q + 15 from le_trans (by decide : 7 ≤ 15) (Nat.le_add_left 15 q), show 14 ≤ q + 15 from le_trans (by decide : 14 ≤ 15) (Nat.le_add_left 15 q), show ¬ q + 15 = 0 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 0 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 1 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 1 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 2 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 2 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 3 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 3 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 4 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 4 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 5 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 5 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 6 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 6 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 7 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 7 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 8 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 8 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 9 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 9 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 10 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 10 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 11 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 11 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 12 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 12 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 13 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 13 < 15) (Nat.le_add_left 15 q)), show ¬ q + 15 = 14 from Nat.ne_of_gt (lt_of_lt_of_le (by decide : 14 < 15) (Nat.le_add_left 15 q)), if_true, if_false]
-  linear_combination (1) * hq
+  have h := congrArg (fun z : ℤ => (z : ℚ)) (b_recur q)
+  push_cast at h
+  rw [show q + 15 - 7 = q + 8 by omega, show q + 15 - 14 = q + 1 by omega]
+  simp (disch := omega) only [if_pos, if_neg, one_mul, zero_mul, add_zero]
+  linear_combination h
 
 open PowerSeries in
 /-- The denominator times A, as a sum of monomials. -/

@@ -1,4 +1,4 @@
-"""Checkpoint and retry merger credits. Producers only append PR numbers to the inbox."""
+"""Checkpoint and retry merger credits, including exact grouped merge receipts."""
 import json
 import os
 import re
@@ -20,24 +20,38 @@ def records(path):
                 yield line[:-1]
 
 
+def receipt(record):
+    fields = record.split(b" ")
+    if (len(fields) == 3 and re.fullmatch(rb"[1-9][0-9]{0,8}", fields[0])
+            and all(re.fullmatch(rb"[0-9a-f]{40}", oid) for oid in fields[1:])):
+        return fields
+    return None
+
+
 def pending(root):
     inbox = Path(os.environ["CREDIT_RETRY_FILE"])
     waiting = {}
     # A reload from the old dispatcher may have removed its active batch from
     # the inbox. The old worker can finish it too. Site credits are idempotent.
+    exact_numbers = set()
     for path in (inbox, root / "credit_todo.txt"):
-        for number in records(path):
-            if number.isdigit():
-                waiting[number] = None
-    for record in records(root / "credit_attempts.log"):
-        kind, _, number = record.partition(b" ")
-        if number in waiting:
+        for record in records(path):
+            if record.isdigit():
+                waiting[record] = None
+            elif (fields := receipt(record)) is not None:
+                exact_numbers.add(fields[0])
+                waiting[record] = None
+    for number in exact_numbers:
+        waiting.pop(number, None)
+    for event in records(root / "credit_attempts.log"):
+        kind, _, record = event.partition(b" ")
+        if record in waiting:
             if kind == b"done":
-                del waiting[number]
+                del waiting[record]
             elif kind == b"try":
                 # If the retry failed or was interrupted, give other PRs a turn.
-                del waiting[number]
-                waiting[number] = None
+                del waiting[record]
+                waiting[record] = None
     return waiting
 
 
@@ -112,11 +126,27 @@ def batch_inputs(numbers):
         return {}
 
 
+def credit_acknowledged(result):
+    try:
+        return result.returncode == 0 and json.loads(result.stdout).get("ok") is True
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
 def retry(root, waiting):
     work = root / "credit_retry_work"
     work.mkdir(exist_ok=True)
     limit = batch_limit(root)
-    numbers = list(waiting)[:max(30, limit)]
+    # Reserve a small share of the ordinary budget to recover new atomic
+    # receipts even when older, one-number retries have their own backlog.
+    exact = {}
+    for record in waiting:
+        if (fields := receipt(record)) is not None:
+            number, head, sha = fields
+            exact.setdefault(number, (record, head, sha))
+            if len(exact) == 5:
+                break
+    numbers = [*exact, *(record for record in waiting if record.isdigit())][:max(30, limit)]
     confirmations = 0
     attempts = 0
     env = {**os.environ, "CREDIT_RETRY_FILE": os.devnull}
@@ -126,33 +156,35 @@ def retry(root, waiting):
             active_limit = batch_limit(root) if limit else 0
             if offset >= 30 and (offset >= active_limit or confirmations < 24):
                 break
-            inputs = batch_inputs(chunk) if active_limit else {}
+            inputs = batch_inputs([number for number in chunk if number not in exact]) if active_limit else {}
             for number in chunk:
                 extra = attempts >= 30
                 if extra and (number not in inputs or batch_limit(root) <= attempts):
                     return
                 call_env = env
-                if number in inputs:
+                record = number
+                if number in exact:
+                    record, head, sha = exact[number]
+                    call_env = {**env, "CREDIT_EXPECT_HEAD": head.decode("ascii"),
+                                "CREDIT_EXPECT_MERGE": sha.decode("ascii")}
+                elif number in inputs:
                     pr, files = inputs[number]
                     (work / "retry-pr.json").write_text(json.dumps(pr))
                     (work / "retry-files.json").write_text(json.dumps(files))
                     call_env = {**env, "MERGE_SHA": pr["merge_commit_sha"], "CREDIT_PR": str(work / "retry-pr.json"),
                                 "CREDIT_FILES": str(work / "retry-files.json")}
                 started = time.monotonic()
-                journal.write(b"try " + number + b"\n")
+                journal.write(b"try " + record + b"\n")
                 result = subprocess.run(["bash", root / "base/tools/credit.sh", number], cwd=work,
-                                        env=call_env, stdout=subprocess.PIPE if active_limit else subprocess.DEVNULL,
+                                        env=call_env, stdout=subprocess.PIPE if active_limit or number in exact else subprocess.DEVNULL,
                                         stderr=subprocess.DEVNULL)
                 attempts += 1
-                if result.returncode == 0:
-                    journal.write(b"done " + number + b"\n")
+                confirmed = credit_acknowledged(result)
+                if confirmed or (number not in exact and result.returncode == 0):
+                    journal.write(b"done " + record + b"\n")
                 # credit.sh also returns zero for a final refusal. Only a site
                 # acknowledgement can expand the retry budget beyond the usual 30.
                 if active_limit:
-                    try:
-                        confirmed = result.returncode == 0 and json.loads(result.stdout).get("ok") is True
-                    except (ValueError, AttributeError):
-                        confirmed = False
                     confirmations += int(confirmed)
                     if extra and not confirmed:
                         return

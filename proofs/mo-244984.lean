@@ -8,27 +8,23 @@ lemma mo_per_sum (g : ℕ → ℝ) (n : ℕ) (hg : ∀ i, g (i+n) = g i) (j : �
   induction j with
   | zero => simp
   | succ j ih =>
-    have h1 : ∑ i ∈ range n, g (i + (j+1)) = ∑ i ∈ range n, g ((i+1) + j) := by
-      apply sum_congr rfl; intro i _; congr 1; ring
+    have h1 : ∑ i ∈ range n, g (i + (j+1)) = ∑ i ∈ range n, g ((i+1) + j) := by grind
     have h2 := sum_range_succ' (fun i => g (i + j)) n
     have h3 := sum_range_succ (fun i => g (i + j)) n
-    have h4 : g (n + j) = g (0 + j) := by
-      rw [show n + j = j + n by ring, hg]; simp
+    have h4 : g (n + j) = g (0 + j) := by grind
     rw [h1]
     linarith
 
 lemma mo_path (n : ℕ) (hn : 3 ≤ n) (y : ℕ → ℝ) (h0 : y 0 = 0) (hn' : y n = 0) :
     ∑ k ∈ range n, y k * y (k+1) ≤ cos (π/n) * ∑ k ∈ range n, y k ^ 2 := by
-  have hnpos : (0:ℝ) < n := by exact_mod_cast (by omega : 0 < n)
+  have hnpos : (0:ℝ) < n := by positivity
   set c := cos (π/n) with hc
   set s : ℕ → ℝ := fun k => sin (k*π/n) with hs
   have hrec : ∀ m, s (m+2) + s m = 2*c*s (m+1) := by
     intro m
     simp only [hs, hc]
-    have e1 : ((m+2:ℕ):ℝ)*π/n = ((m+1:ℕ):ℝ)*π/n + π/n := by
-      push_cast; field_simp; ring
-    have e2 : ((m:ℕ):ℝ)*π/n = ((m+1:ℕ):ℝ)*π/n - π/n := by
-      push_cast; field_simp; ring
+    have e1 : ((m+2:ℕ):ℝ)*π/n = ((m+1:ℕ):ℝ)*π/n + π/n := by grind
+    have e2 : ((m:ℕ):ℝ)*π/n = ((m+1:ℕ):ℝ)*π/n - π/n := by grind
     rw [e1, e2, sin_add, sin_sub]; ring
   have hs0 : s 0 = 0 := by simp [hs]
   have hsn : s n = 0 := by
@@ -61,13 +57,11 @@ lemma mo_path (n : ℕ) (hn : 3 ≤ n) (y : ℕ → ℝ) (h0 : y 0 = 0) (hn' : y
           = s (m+2) * (2 * s (m+1) * S (m+1) + s m * y (m+1) ^ 2)
             + (s (m+2) * y (m+1) - s (m+1) * y (m+1+1)) ^ 2 := by
         rw [show m+1+1 = m+2 by ring, hSs]
-        have : c = (s (m+2) + s m) / (2 * s (m+1)) := by
-          field_simp; linarith
+        have : c = (s (m+2) + s m) / (2 * s (m+1)) := by grind
         rw [this]
         field_simp
         ring
-      have : 0 ≤ s (m+1) * (2 * s (m+1+1) * S (m+1+1) + s (m+1) * y (m+1+1) ^ 2) := by
-        rw [e]; positivity
+      have : 0 ≤ s (m+1) * (2 * s (m+1+1) * S (m+1+1) + s (m+1) * y (m+1+1) ^ 2) := by nlinarith
       exact nonneg_of_mul_nonneg_right this p1 |> fun h => by simpa using h
   obtain ⟨N, hN⟩ : ∃ N, n = N + 2 := ⟨n - 2, by omega⟩
   have hy : y (N+2) = 0 := hN ▸ hn'
@@ -79,12 +73,8 @@ lemma mo_path (n : ℕ) (hn : 3 ≤ n) (y : ℕ → ℝ) (h0 : y 0 = 0) (hn' : y
     simp only [hS]; rw [sum_range_succ]
   have h2 : 0 ≤ 2 * s (N+1) * S (N+2) := by
     rw [hSs, hy]
-    rw [hs2] at hr
     nlinarith
-  have h3 : 0 ≤ S (N+2) := by
-    by_contra hneg
-    rw [not_le] at hneg
-    nlinarith
+  have h3 : 0 ≤ S (N+2) := by aesop
   have hSn : S (N+2) = c * ∑ k ∈ range (N+2), y k ^ 2 - ∑ k ∈ range (N+2), y k * y (k+1) := by
     simp only [hS]; rw [sum_sub_distrib, mul_sum]
   rw [hN]; linarith
@@ -95,8 +85,7 @@ lemma mo_tan (a b : ℝ) : tangentDist a (vertex b) = 2 * sin ((a-b)/2) ^ 2 := b
   have h2 := sin_sq_add_cos_sq ((a-b)/2)
   rw [show 2*((a-b)/2) = a-b by ring] at h1
   have h3 := cos_sub a b
-  simp only
-  nlinarith
+  grind
 
 lemma mo_chord (a b tj : ℝ) :
     chordDist a b (vertex tj) = 2 * sin ((a-tj)/2) * sin ((b-tj)/2) := by
@@ -128,7 +117,7 @@ lemma mo_affine (n : ℕ) (t w : ℕ → ℝ) (hw : ∑ i ∈ range n, w i = 1) 
     unfold projection point vertex
     simp only
     rw [sum_mul, sum_mul, ← sum_add_distrib]
-    apply sum_congr rfl; intro i _; ring
+    grind
   have e1 : ∀ a, tangentDist a (point n t w)
       = ∑ j ∈ range n, w j * tangentDist a (vertex (t j)) := by
     intro a
@@ -145,7 +134,7 @@ lemma mo_affine (n : ℕ) (t w : ℕ → ℝ) (hw : ∑ i ∈ range n, w i = 1) 
   rw [sum_comm (f := fun i j => cos (π/n) * (w j * tangentDist (t i) (vertex (t j)))),
     sum_comm (f := fun i j => w j * chordDist (t i) (t (i+1)) (vertex (t j)))]
   congr 1
-  · apply sum_congr rfl; intro j _; apply sum_congr rfl; intro i _; ring
+  · ring
 
 lemma mo_vertex_nonneg (n : ℕ) (hn : 3 ≤ n) (t : ℕ → ℝ) (ht : ∀ i, t (i+n) = t i + 2*π) (j : ℕ) :
     0 ≤ cos (π/n) * ∑ i ∈ range n, tangentDist (t i) (vertex (t j))
@@ -156,18 +145,14 @@ lemma mo_vertex_nonneg (n : ℕ) (hn : 3 ≤ n) (t : ℕ → ℝ) (ht : ∀ i, t
     intro i
     simp only [hu]
     rw [ht i, show (t i + 2*π - t j)/2 = (t i - t j)/2 + π by ring, sin_add_pi]
-  have g1 : ∀ i, (fun i => u i ^ 2) (i+n) = (fun i => u i ^ 2) i := by
-    intro i; simp only [hper]; ring
-  have g2 : ∀ i, (fun i => u i * u (i+1)) (i+n) = (fun i => u i * u (i+1)) i := by
-    intro i
-    simp only
-    rw [show i + n + 1 = (i+1) + n by ring, hper, hper]; ring
+  have g1 : ∀ i, (fun i => u i ^ 2) (i+n) = (fun i => u i ^ 2) i := by grind
+  have g2 : ∀ i, (fun i => u i * u (i+1)) (i+n) = (fun i => u i * u (i+1)) i := by grind
   have s1 := mo_per_sum (fun i => u i ^ 2) n g1 j
   have s2 := mo_per_sum (fun i => u i * u (i+1)) n g2 j
   have := mo_path n hn (fun k => u (k+j)) (by simp [hu]) (by
     simp only [hu]
     rw [show n + j = j + n by ring, ht j, show (t j + 2*π - t j)/2 = π by ring]; exact sin_pi)
-  have e : ∀ k, u (k + 1 + j) = u (k + j + 1) := fun k => by rw [Nat.add_right_comm]
+  have e : ∀ k, u (k + 1 + j) = u (k + j + 1) := fun k => by grind
   simp only [e] at this
   simp only [hu] at s1 s2 this ⊢
   rw [s1, s2] at this
@@ -175,7 +160,7 @@ lemma mo_vertex_nonneg (n : ℕ) (hn : 3 ≤ n) (t : ℕ → ℝ) (ht : ∀ i, t
 
 lemma mo_roots (n : ℕ) (hn : 3 ≤ n) (x : ℝ) :
     ∑ i ∈ range n, cos (x + i*(2*π/n)) = 0 ∧ ∑ i ∈ range n, sin (x + i*(2*π/n)) = 0 := by
-  have hnpos : (0:ℝ) < n := by exact_mod_cast (by omega : 0 < n)
+  have hnpos : (0:ℝ) < n := by positivity
   set h := 2*π/n with hh
   have hS : 0 < sin (h/2) := by
     apply sin_pos_of_pos_of_lt_pi
@@ -223,7 +208,6 @@ lemma mo_main (n : ℕ) (t w : ℕ → ℝ) (hn : 3 ≤ n) (ht : ∀ i, t (i+n)=
     ((∀ i, t (i+1)=t i+2*π/n) →
       ∑ i ∈ range n, chordDist (t i) (t (i+1)) (point n t w)
         = cos (π/n) * ∑ i ∈ range n, tangentDist (t i) (point n t w)) := by
-  have hnpos : (0:ℝ) < n := by exact_mod_cast (by omega : 0 < n)
   constructor
   · have h1 := mo_affine n t w hw
     have h2 : 0 ≤ ∑ j ∈ range n, w j * (cos (π/n) * ∑ i ∈ range n, tangentDist (t i) (vertex (t j))
@@ -246,8 +230,7 @@ lemma mo_main (n : ℕ) (t w : ℕ → ℝ) (hn : 3 ≤ n) (ht : ∀ i, t (i+n)=
     have hC : ∑ i ∈ range n, chordDist (t i) (t (i+1)) P
         = n * cos (π/n) - (P.1 * ∑ i ∈ range n, cos ((t i + t (i+1))/2)
             + P.2 * ∑ i ∈ range n, sin ((t i + t (i+1))/2)) := by
-      have e : ∀ i, (t (i+1) - t i)/2 = π/n := by
-        intro i; rw [hs i]; ring
+      have e : ∀ i, (t (i+1) - t i)/2 = π/n := by grind
       simp only [chordDist, projection, e, sum_sub_distrib, sum_add_distrib, ← mul_sum]
       simp
     obtain ⟨r1, r2⟩ := mo_roots n hn (t 0)
@@ -256,8 +239,7 @@ lemma mo_main (n : ℕ) (t w : ℕ → ℝ) (hn : 3 ≤ n) (ht : ∀ i, t (i+n)=
       rw [← r1]; apply sum_congr rfl; intro i _; rw [← ht0 i]
     have q2 : ∑ i ∈ range n, sin (t i) = 0 := by
       rw [← r2]; apply sum_congr rfl; intro i _; rw [← ht0 i]
-    have e3 : ∀ i : ℕ, (t i + t (i+1))/2 = t 0 + π/n + i*(2*π/n) := by
-      intro i; rw [hs i, ht0 i]; ring
+    have e3 : ∀ i : ℕ, (t i + t (i+1))/2 = t 0 + π/n + i*(2*π/n) := by grind
     have q3 : ∑ i ∈ range n, cos ((t i + t (i+1))/2) = 0 := by
       rw [← r3]; apply sum_congr rfl; intro i _; rw [e3 i]
     have q4 : ∑ i ∈ range n, sin ((t i + t (i+1))/2) = 0 := by

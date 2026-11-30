@@ -6,7 +6,7 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a005560.main := by
   have F (t : ℕ) : a (t+3) = ((t+4).choose ((t+2)/2) : ℚ) * (t+3).choose ((t+1)/2) -
       ((t+4).choose ((t+1)/2) : ℚ) * (t+3).choose (t/2) := by
     rw [a, column]
-    simp only [show 2+t+1 = t+3 by omega, show t+3+1 = t+4 from rfl]
+    ring_nf
   intro n hn
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hn
   rcases k with _ | k

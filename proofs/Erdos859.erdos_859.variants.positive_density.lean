@@ -47,16 +47,19 @@ theorem OMA.solution : type_of% @Erdos859.erdos_859.variants.positive_density :=
   have hz : 0 ∉ Erdos859.DivisorSumSet t := by
     rintro ⟨s, hs, hsum⟩; exact ht (by simpa [Finset.subset_empty.mp (by simpa using hs)] using hsum)
   have hnc : ({m | p m} ∩ Set.Iio n).ncard = Nat.count p n := by
-    rw [show {m | p m} ∩ Set.Iio n = (↑((Finset.range n).filter p) : Set ℕ) by ext; simp [and_comm],
-      Set.ncard_coe_finset, ← Nat.count_eq_card_filter_range]
+    rw [Nat.count_eq_card_filter_range, ← Set.ncard_coe_finset]
+    congr 1
+    ext
+    simp [and_comm]
   have hcard : (Erdos859.DivisorSumSet t ∩ Set.Iio n).ncard + 1 = Nat.count p n := by
     rw [← hnc, hset, Set.insert_inter_of_mem (Set.mem_Iio.mpr hn), Set.ncard_insert_of_notMem fun h => hz h.1]
   have hsp := Nat.div_add_mod' n d
   have hct := hsp ▸ hblk (n / d) (n % d)
-  have hn0 : (n : ℝ) ≠ 0 := by exact_mod_cast (show n ≠ 0 by omega)
-  have hsp' : ((n / d : ℕ) : ℝ) * d + (n % d : ℕ) = n := by exact_mod_cast hsp
-  have hct' : (Nat.count p n : ℝ) = (n / d : ℕ) * Nat.count p d + Nat.count p (n % d) := by exact_mod_cast hct
-  have hcard' : ((Erdos859.DivisorSumSet t ∩ Set.Iio n).ncard : ℝ) + 1 = Nat.count p n := by exact_mod_cast hcard
+  have hn0 : (n : ℝ) ≠ 0 := by norm_cast; omega
+  have hsp' := congrArg (Nat.cast : ℕ → ℝ) hsp
+  have hct' := congrArg (Nat.cast : ℕ → ℝ) hct
+  have hcard' := congrArg (Nat.cast : ℕ → ℝ) hcard
+  push_cast at hsp' hct' hcard'
   simp only [Set.partialDensity, Set.inter_univ, Set.univ_inter, Set.ncard_Iio_nat, c]
   field_simp [hd'.ne', hn0]
   nlinarith [hsp', hct', hcard']

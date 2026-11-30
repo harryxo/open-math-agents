@@ -18,14 +18,21 @@ An issue titled "Review: ..." made with the form is applied when
   - it has been open at least MIN_OPEN_HOURS, and has no "review-hold" label (maintainer veto).
 Reporter and confirmers are credited in the entry. The bot comments a tally on each issue and closes applied ones.
 
-Env: GH_TOKEN, REPO. Optional: DRY_RUN=1, CONFIRMS (2), MIN_ACCOUNT_DAYS (60), MIN_OPEN_HOURS (24).
+Env: GH_TOKEN, REPO. Optional: DRY_RUN=1, CONFIRMS (2), MIN_ACCOUNT_DAYS (60), MIN_OPEN_HOURS (24),
+REVIEW_VOTE_STATE (a JSON file kept between passes: reports unchanged since the last pass are skipped),
+REVISIT_HOURS (6: re-read an unchanged report anyway, e.g. a confirmer's account got old enough),
+WRITE_GAP (1.0 s between two writes) and MAX_WRITES (200 writes per pass; GitHub's secondary limit on content
+creation is about 500 per hour, shared by everything that uses the token).
 """
 import base64
+import datetime as dt
 import json
 import os
 import re
 import sys
+import time
 import urllib.parse
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("MIN_ACCOUNT_DAYS", "60")
@@ -40,6 +47,32 @@ LABEL, HOLD = "review-report", "review-hold"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 CR_PATH = "content/community_review.json"
 SE_PATH = "data/settled_elsewhere/community_reports.json"
+STATE_PATH = os.environ.get("REVIEW_VOTE_STATE", "")
+REVISIT_HOURS = float(os.environ.get("REVISIT_HOURS", "6"))
+WRITE_GAP = float(os.environ.get("WRITE_GAP", "1.0"))
+MAX_WRITES = int(os.environ.get("MAX_WRITES", "200"))
+SAVE_EVERY = 25  # reports processed between two saves of the state
+
+
+class WriteBudget(Exception):
+    """MAX_WRITES reached: stop the pass; the reports left are taken first by the next one."""
+
+
+_writes = {"n": 0, "last": 0.0}
+
+
+def write(path, method, body):
+    """A content-creating call (POST/PATCH/PUT), spaced by WRITE_GAP and capped at MAX_WRITES per pass."""
+    if _writes["n"] >= MAX_WRITES:
+        raise WriteBudget()
+    wait = _writes["last"] + WRITE_GAP - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+    _writes["n"] += 1
+    try:
+        return api(path, method, body)
+    finally:
+        _writes["last"] = time.monotonic()
 
 KIND_MISSTATED = "does not say what the problem says"
 KIND_SETTLED = "already settled elsewhere"
@@ -87,7 +120,7 @@ def put_file(path, data, sha, message):
             "content": base64.b64encode((json.dumps(data, ensure_ascii=False, indent=1) + "\n").encode()).decode()}
     if sha:
         body["sha"] = sha
-    api(f"repos/{REPO}/contents/{urllib.parse.quote(path)}", "PUT", body)
+    write(f"repos/{REPO}/contents/{urllib.parse.quote(path)}", "PUT", body)
 
 
 def exists_on_main(path):
@@ -116,17 +149,18 @@ def maintainer_reviewed():
         return {"confirmed": set(), "flagged": set(), "known": set()}
 
 
-def comment(num, body):
+def comment(num, body, cs=None):
     if DRY:
         print(f"--- #{num} ---\n{body}\n")
         return
-    cs = api(f"repos/{REPO}/issues/{num}/comments?per_page=100", paginate=True) or []
+    if cs is None:
+        cs = api(f"repos/{REPO}/issues/{num}/comments?per_page=100", paginate=True) or []
     mine = [c for c in cs if MARK in (c.get("body") or "") and c["user"]["login"] == "github-actions[bot]"]
     if mine:
         if mine[-1]["body"] != body:
-            api(f"repos/{REPO}/issues/comments/{mine[-1]['id']}", "PATCH", {"body": body})
+            write(f"repos/{REPO}/issues/comments/{mine[-1]['id']}", "PATCH", {"body": body})
     else:
-        api(f"repos/{REPO}/issues/{num}/comments", "POST", {"body": body})
+        write(f"repos/{REPO}/issues/{num}/comments", "POST", {"body": body})
 
 
 def process(issue, ids, reviewed):
@@ -134,7 +168,7 @@ def process(issue, ids, reviewed):
     labels = {l["name"] for l in issue.get("labels", [])}
     if LABEL not in labels and not DRY:
         try:
-            api(f"repos/{REPO}/issues/{num}/labels", "POST", {"labels": [LABEL]})
+            write(f"repos/{REPO}/issues/{num}/labels", "POST", {"labels": [LABEL]})
         except RuntimeError:
             pass
     sec = sections(issue.get("body"))
@@ -143,7 +177,9 @@ def process(issue, ids, reviewed):
     evidence = sec.get("evidence", "")
     head = [MARK, "**Community check of this review report**\n"]
     how = ("How it works: established contributors (GitHub account at least 60 days old with a merged pull request here, "
-           "other than the reporter) check the evidence and post a comment line `/confirm`, or `/object` with a reason. "
+           "other than the reporter) check the evidence and post a comment whose line starts with `/confirm` (then what you "
+           "checked), or `/object` with a reason. Open reports needing a check: https://github.com/" + REPO +
+           "/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+%22Review%3A%22 . "
            f"With {CONFIRMS} confirmations, no objection and {MIN_OPEN_HOURS} h open, the finding is recorded and credited "
            "automatically. A confirmation that a result is new is recorded as *checked by the community, awaiting maintainer "
            "sign-off*: nothing is ever marked solved by this vote, and authors of the proof are not counted.")
@@ -152,18 +188,19 @@ def process(issue, ids, reviewed):
                                        "A maintainer will read it. Form: https://github.com/" + REPO + "/issues/new?template=review-report.yml"]))
         return
     if KIND_STEP in finding:
-        comment(num, "\n".join(head + ["A false reduction step needs no vote: send a Lean disproof of the step "
-                                       f"(`proofs/{pid}.lean` proving `OMA.disproof : ¬ (type_of% @...)`). The checker accepts it "
-                                       "like any proof and credits you, and the reduction is then known to be dead."]))
+        enabled = Path(__file__).with_name("step-disproofs-enabled").is_file()
+        comment(num, "\n".join(head + [
+            f"Submit `proofs/{pid}.lean` with `theorem OMA.disproof : ¬ (OMA.R_<…>.H<k>) := by ...` to refute this hypothesis."
+            if enabled else "A maintainer will review this false step. Please link a Lean disproof of the exact hypothesis if available."
+        ]))
         return
     check = KIND_CONFIRM in finding
     if not any(k in finding for k in (KIND_MISSTATED, KIND_LOOPHOLE, KIND_SETTLED, KIND_CONFIRM)):
         comment(num, "\n".join(head + ["The Finding field is missing or unknown; please edit the issue with the form's options."]))
         return
     if pid not in ids and re.search(r"\.R\d+\.H\d+$", pid):
-        comment(num, "\n".join(head + [f"`{pid}` is a reduction step, not a catalogue problem. A false step is settled in Lean: "
-                                       f"send `proofs/{pid}.lean` proving `OMA.disproof`. A step proof that only exploits a "
-                                       "loophole is read by a maintainer; report the problem it belongs to if its statement is wrong."]))
+        comment(num, "\n".join(head + [f"`{pid}` is a reduction step. Use the false-step finding to report a refuted "
+                                       "hypothesis and link the Lean evidence. If the original problem was misstated, report that problem."]))
         return
     if pid not in ids:
         comment(num, "\n".join(head + [f"`{pid or '?'}` is not a problem id of the catalogue (use the id from lefttosolve.com/p/<id>). "
@@ -184,19 +221,20 @@ def process(issue, ids, reviewed):
         authors = proof_authors(pid)
         if authors is None:
             print(f"#{num}: proof authors unreadable, retry later")
-            return
+            return "retry"
         if reporter.lower() in authors:
             comment(num, "\n".join(head + ["You authored this proof: a check of your own result is not counted. "
                                            "Ask someone else to open the report."]))
             return
 
-    cmds = {}
-    for c in api(f"repos/{REPO}/issues/{num}/comments?per_page=100", paginate=True) or []:
+    cmds, allc = {}, api(f"repos/{REPO}/issues/{num}/comments?per_page=100", paginate=True) or []
+    for c in allc:
         u = c.get("user") or {}
         if u.get("type") != "User":
             continue
         for line in (c.get("body") or "").splitlines():
-            t = line.strip().lower()
+            # first word, so "/confirm checked the statement" counts; a quote ("> /confirm") or code does not
+            t = (line.strip().lower().split() or [""])[0].rstrip(".,:;")
             if t in ("/confirm", "/object"):
                 cmds[u["login"]] = t
     confirms, objections, ignored = [], [], []
@@ -220,7 +258,9 @@ def process(issue, ids, reviewed):
     if objections:
         blockers.append("objection by " + ", ".join("@" + o for o in objections))
     if hours < MIN_OPEN_HOURS:
-        blockers.append(f"open for {hours:.0f} h of the {MIN_OPEN_HOURS} h minimum")
+        # a fixed date, not "open for N h": the tally text then changes only when votes do (no PATCH every pass)
+        ready = (pv.ts(issue["created_at"]) + dt.timedelta(hours=MIN_OPEN_HOURS)).strftime("%Y-%m-%d %H:%M UTC")
+        blockers.append(f"can be recorded from {ready} ({MIN_OPEN_HOURS} h minimum)")
     if HOLD in labels:
         blockers.append("on hold by a maintainer")
     lines = head + [f"- Problem: `{pid}` · reported by @{reporter}",
@@ -231,9 +271,10 @@ def process(issue, ids, reviewed):
         lines.append("- Not counted: " + "; ".join(ignored))
     lines += ["", how, ""]
     if blockers:
-        comment(num, "\n".join(lines + ["Not recorded yet:\n" + "\n".join(f"- {b}" for b in blockers)]))
+        comment(num, "\n".join(lines + ["Not recorded yet:\n" + "\n".join(f"- {b}" for b in blockers)]), allc)
         print(f"#{num}: waiting ({'; '.join(blockers)})")
-        return
+        # a failed account lookup is published as "not counted" but must not make the report look settled
+        return "retry" if any("lookup failed" in x for x in ignored) else None
 
     issue_url = f"https://github.com/{REPO}/issues/{num}"
     links = list(dict.fromkeys(URL.findall(evidence)))[:6]
@@ -277,6 +318,8 @@ def process(issue, ids, reviewed):
     if DRY:
         print(f"#{num}: would write {path}: {pid} {what}")
         return
+    if _writes["n"] + 3 > MAX_WRITES:  # record, comment and close together, never a recorded finding left open
+        raise WriteBudget()
     try:
         put_file(path, data, sha, f"Community review: {pid} {what} (issue {num})")
     except RuntimeError:  # someone wrote in between: read again and retry once
@@ -289,25 +332,110 @@ def process(issue, ids, reviewed):
     comment(num, "\n".join(lines + [f"**Recorded:** `{pid}` {what}, crediting @{reporter} and "
                                     + ", ".join("@" + c for c in confirms) + ". It shows on the site after the next deploy. "
                                     "A maintainer can still revert it."]))
-    api(f"repos/{REPO}/issues/{num}", "PATCH", {"state": "closed", "state_reason": "completed"})
+    write(f"repos/{REPO}/issues/{num}", "PATCH", {"state": "closed", "state_reason": "completed"})
     print(f"#{num}: {pid} {what}")
     return True
 
 
+def is_report(i):
+    return "pull_request" not in i and (i.get("title") or "").startswith(("Review:", "Review report:"))
+
+
+def list_reports():
+    """Open review reports: never-tallied ones (no label yet) oldest first, then every labeled one.
+    The labeled set comes from the Issues list API, which (unlike search, 1,000 hits per query: 1,283 labeled open
+    reports on 29 Nov) has no cap. Reports opened with the form carry the label from the start, so they are in it too."""
+    base = f'repo:{REPO} is:issue is:open in:title "Review:"'
+    q = urllib.parse.quote(f"{base} -label:{LABEL}")
+    fresh, seen = [], set()
+    for page in range(1, 11):
+        items = None
+        for attempt in range(3):
+            try:
+                items = api(f"search/issues?q={q}&per_page=100&page={page}&sort=created&order=asc")["items"]
+                break
+            except Exception as e:  # secondary rate limit: wait, then retry; never drop the rest silently
+                print(f"search page {page}: {e}")
+                time.sleep(20 * (attempt + 1))
+        if items is None:
+            break
+        fresh += [i for i in items if i["number"] not in seen]
+        seen.update(i["number"] for i in items)
+        if len(items) < 100:
+            break
+    labeled = api(f"repos/{REPO}/issues?state=open&labels={urllib.parse.quote(LABEL)}&per_page=100"
+                  "&sort=created&direction=asc", paginate=True) or []
+    labeled = [i for i in labeled if i["number"] not in seen]
+    return [i for i in fresh if is_report(i)], [i for i in labeled if is_report(i)]
+
+
+def load_state():
+    if not STATE_PATH:
+        return {}
+    try:
+        with open(STATE_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_state(state):
+    if not STATE_PATH or DRY:
+        return
+    tmp = STATE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    os.replace(tmp, STATE_PATH)
+
+
+def unchanged(issue, st):
+    """True when the report needs no new read: same updated_at as when it was last processed, its 24 h window did not
+    open since then, and it was read less than REVISIT_HOURS ago (qualifications and maintainer reviews change too)."""
+    if not st or st.get("u") != issue["updated_at"]:
+        return False
+    last = pv.ts(st["t"])
+    ready = pv.ts(issue["created_at"]) + dt.timedelta(hours=MIN_OPEN_HOURS)
+    if last < ready <= pv.NOW:
+        return False
+    return (pv.NOW - last).total_seconds() < REVISIT_HOURS * 3600
+
+
 def main():
-    q = f'repo:{REPO} is:issue is:open in:title "Review:"'
-    found = api(f"search/issues?q={urllib.parse.quote(q)}&per_page=50&sort=created&order=asc")["items"]
-    found = [i for i in found if i["title"].startswith("Review:")]
+    fresh, labeled = list_reports()
+    state = load_state()
+    open_now = {str(i["number"]) for i in fresh + labeled}
+    state = {k: v for k, v in state.items() if k in open_now}
+    todo = [i for i in labeled if not unchanged(i, state.get(str(i["number"])))]
+    # least recently processed first, so a pass cut by its time limit or by MAX_WRITES does not starve the same reports
+    todo.sort(key=lambda i: (state.get(str(i["number"])) or {}).get("t", ""))
+    found = fresh + todo
+    print(f"{len(fresh)} never-tallied, {len(labeled)} labeled reports, {len(labeled) - len(todo)} unchanged skipped")
     if not found:
+        save_state(state)
         return
     ids, _ = proposal_check.known_catalogue()
     reviewed = maintainer_reviewed()
-    wrote = 0
-    for it in found:
-        try:
-            wrote += bool(process(it, ids, reviewed))
-        except Exception as e:
-            print(f"#{it['number']}: error {e}")
+    wrote = done = 0
+    try:
+        for it in found:
+            try:
+                r = process(it, ids, reviewed)
+            except WriteBudget:
+                raise
+            except Exception as e:
+                print(f"#{it['number']}: error {e}")
+                continue
+            wrote += r is True
+            if r != "retry":
+                # updated_at as listed: if this pass wrote the tally, the next pass reads the report once more and
+                # finds nothing to change, after which it is skipped until someone touches it
+                state[str(it["number"])] = {"u": it["updated_at"], "t": pv.NOW.strftime("%Y-%m-%dT%H:%M:%SZ")}
+                done += 1
+                if done % SAVE_EVERY == 0:  # a pass cut by the job's time limit keeps what it read
+                    save_state(state)
+    except WriteBudget:
+        print(f"write budget of {MAX_WRITES} reached: the rest waits for the next pass")
+    save_state(state)
     if wrote and not DRY:
         try:
             api(f"repos/{REPO}/actions/workflows/deploy-cloudflare.yml/dispatches", "POST", {"ref": "main"})

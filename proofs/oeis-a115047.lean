@@ -98,15 +98,6 @@ lemma larger_prime {p : ℕ} (hp : p.Prime) (h : 3 < p) : p ∣ b (p - 3) := by
 
 lemma first_term : b 0 = 1 := by rw [b]; simp
 
-/-- Three is exactly the exceptional prime among the published indices. -/
-theorem classification (p : ℕ) (hdom : 3 ≤ p) (hp : p.Prime) :
-    p ∣ b (p - 3) ↔ p ≠ 3 := by
-  constructor
-  · rintro hd rfl
-    norm_num [first_term] at hd
-  · intro h
-    exact larger_prime hp (by omega)
-
 end OMA.A115047
 
 theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a115047.main) := by

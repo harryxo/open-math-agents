@@ -23,7 +23,7 @@ theorem T_zero : T 0 = exp ℚ := by
   ext q
   simp [T, coeff_exp, OMA.S_oeis_a249833.R]
 
-theorem T_succ (n : ℕ) : T (n + 1) = derivative ℚ (h * T n) := by
+theorem T_succ (n : ℕ) : T (n + 1) = derivative (R := ℚ) (h * T n) := by
   ext q
   rw [coeff_derivative, h, add_mul, one_mul, map_add, mul_assoc, coeff_succ_X_mul,
     mul_comm (exp ℚ) (T n), coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk]
@@ -49,54 +49,44 @@ theorem constCoeff_subst_of (L f : PowerSeries ℚ) (hL : constantCoeff L = 0) :
   rw [map_add, map_mul, hL, zero_mul, zero_add]
   exact MvPowerSeries.constantCoeff_C _
 
-theorem geom : (mk fun n => (-1 : ℚ) ^ n) * (1 + X) = 1 := by
-  rw [mul_add, mul_one]
+theorem log_mul : derivative (R := ℚ) (log ℚ) * (1 + X) = 1 := by
+  rw [deriv_log, mul_add, mul_one]
   ext n
   cases n <;> simp [coeff_succ_mul_X, pow_succ]
 
 theorem main_aux (B : PowerSeries ℚ) (hB : constantCoeff B = 1)
-    (hD : derivative ℚ B = B + B ^ 2 * logOf B) (n : ℕ) :
-    (derivative ℚ)^[n + 1] B = (h * T n).subst (logOf B) := by
+    (hD : derivative (R := ℚ) B = B + B ^ 2 * logOf B) (n : ℕ) :
+    (derivative (R := ℚ))^[n + 1] B = (h * T n).subst (logOf B) := by
   have hL0 : constantCoeff (logOf B) = 0 := constantCoeff_logOf hB
   have hs : HasSubst (logOf B) := HasSubst.of_constantCoeff_zero' hL0
   have hs1 : HasSubst (B - 1) := HasSubst.of_constantCoeff_zero' (by simp [hB])
-  have hB0 : B ≠ 0 := by
-    intro h0
-    rw [h0] at hB
-    simp at hB
-  have hG : (subst (B - 1) (mk fun n => (-1 : ℚ) ^ n) : PowerSeries ℚ) * B = 1 := by
-    have := congrArg (substAlgHom hs1) geom
-    rw [map_mul, map_add, map_one, substAlgHom_X, coe_substAlgHom hs1] at this
-    have hB' : 1 + (B - 1) = B := by ring
-    rwa [hB'] at this
-  have hLd : derivative ℚ (logOf B) * B = derivative ℚ B := by
-    have e : derivative ℚ (logOf B)
-        = (subst (B - 1) (mk fun n => (-1 : ℚ) ^ n) : PowerSeries ℚ) * derivative ℚ B := by
-      rw [logOf_eq, derivative_subst hs1, deriv_log]
-      simp
-    rw [e]
-    linear_combination (derivative ℚ B) * hG
-  have hL' : derivative ℚ (logOf B) = 1 + logOf B * B := by
-    apply mul_right_cancel₀ hB0
+  have hLd : derivative (R := ℚ) (logOf B) * B = derivative (R := ℚ) B := by
+    have h := congrArg (substAlgHom hs1) log_mul
+    rw [map_mul, map_add, map_one, substAlgHom_X, coe_substAlgHom hs1,
+      show 1 + (B - 1) = B by ring] at h
+    rw [logOf_eq, derivative_subst hs1]
+    simp only [map_sub, derivative_one, sub_zero]
+    linear_combination (derivative (R := ℚ) B) * h
+  have hBi : B * B⁻¹ = 1 := PowerSeries.mul_inv_cancel B (by rw [hB]; exact one_ne_zero)
+  have hL' : derivative (R := ℚ) (logOf B) = 1 + logOf B * B := by
+    apply mul_right_cancel₀ (left_ne_zero_of_mul_eq_one hBi)
     rw [hLd, hD]
     ring
-  have hBi : B * B⁻¹ = 1 := PowerSeries.mul_inv_cancel B (by rw [hB]; exact one_ne_zero)
   have hE : (subst (logOf B) (exp ℚ) : PowerSeries ℚ) = B := by
-    have dE : derivative ℚ (subst (logOf B) (exp ℚ) : PowerSeries ℚ)
-        = (subst (logOf B) (exp ℚ) : PowerSeries ℚ) * derivative ℚ (logOf B) := by
+    let e : PowerSeries ℚ := subst (logOf B) (exp ℚ)
+    have de : derivative (R := ℚ) e = e * derivative (R := ℚ) (logOf B) := by
+      dsimp only [e]
       rw [derivative_subst hs, derivative_exp]
-    have h1 : (subst (logOf B) (exp ℚ) : PowerSeries ℚ) * B⁻¹ = 1 := by
-      apply derivative.ext
-      · rw [Derivation.leibniz, derivative_inv', dE, ← hLd, derivative_one]
-        simp only [smul_eq_mul]
-        linear_combination
-          (-(subst (logOf B) (exp ℚ) : PowerSeries ℚ) * derivative ℚ (logOf B) * B⁻¹) * hBi
-      · rw [map_mul, constCoeff_subst_of _ _ hL0, constantCoeff_inv, hB]
-        simp
-    calc (subst (logOf B) (exp ℚ) : PowerSeries ℚ)
-        = (subst (logOf B) (exp ℚ) : PowerSeries ℚ) * B⁻¹ * B := by
-          rw [mul_assoc, mul_comm B⁻¹ B, hBi, mul_one]
-      _ = B := by rw [h1, one_mul]
+    change e = B
+    apply mul_right_cancel₀ (right_ne_zero_of_mul_eq_one hBi)
+    rw [hBi]
+    apply derivative.ext
+    · rw [Derivation.leibniz, derivative_inv', de, ← hLd, derivative_one]
+      simp only [smul_eq_mul]
+      linear_combination (-e * derivative (R := ℚ) (logOf B) * B⁻¹) * hBi
+    · dsimp only [e]
+      rw [map_mul, constCoeff_subst_of _ _ hL0, constantCoeff_inv, hB]
+      simp
   have hh : (subst (logOf B) h : PowerSeries ℚ) = 1 + logOf B * B := by
     rw [h, ← coe_substAlgHom hs, map_add, map_mul, map_one, substAlgHom_X, coe_substAlgHom hs, hE]
   induction n with

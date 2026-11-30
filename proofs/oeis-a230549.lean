@@ -28,7 +28,7 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a230549.main := by
   by_cases hn : n < 13
   · interval_cases n <;> simp [a, patterns]
   · obtain ⟨m, rfl⟩ : ∃ m, n = m + 13 := ⟨n - 13, by omega⟩
-    simp only [show m + 13 - 2 = m + 11 by omega, show m + 13 - 3 = m + 10 by omega, show m + 13 - 5 = m + 8 by omega, show m + 13 - 6 = m + 7 by omega, show m + 13 - 8 = m + 5 by omega, show m + 13 - 9 = m + 4 by omega, show m + 13 - 11 = m + 2 by omega, show 2 ≤ m + 13 by omega, show 3 ≤ m + 13 by omega, show 5 ≤ m + 13 by omega, show 6 ≤ m + 13 by omega, show 8 ≤ m + 13 by omega, show 9 ≤ m + 13 by omega, show 11 ≤ m + 13 by omega, show 2 ≤ m + 11 by omega, show 2 ≤ m + 10 by omega, show 2 ≤ m + 8 by omega, show 2 ≤ m + 7 by omega, show 2 ≤ m + 5 by omega, show 2 ≤ m + 4 by omega, show 2 ≤ m + 2 by omega, show m + 13 ≠ 2 by omega, show m + 13 ≠ 3 by omega, show m + 13 ≠ 4 by omega, show m + 13 ≠ 5 by omega, show m + 13 ≠ 6 by omega, show m + 13 ≠ 7 by omega, show m + 13 ≠ 8 by omega, show m + 13 ≠ 9 by omega, show m + 13 ≠ 10 by omega, show m + 13 ≠ 12 by omega, if_true, if_false]
+    simp
     obtain ⟨q, r, hr6, rfl⟩ : ∃ q r, r < 6 ∧ m = 6 * q + r := ⟨m / 6, m % 6, Nat.mod_lt _ (by norm_num), (Nat.div_add_mod m 6).symm⟩
     interval_cases r
     · rw [show 6 * q + 0 + 13 = 6 * (q + 2) + 1 by ring, show 6 * q + 0 + 11 = 6 * (q + 1) + 5 by ring, show 6 * q + 0 + 10 = 6 * (q + 1) + 4 by ring, show 6 * q + 0 + 8 = 6 * (q + 1) + 2 by ring, show 6 * q + 0 + 7 = 6 * (q + 1) + 1 by ring, show 6 * q + 0 + 5 = 6 * (q + 0) + 5 by ring, show 6 * q + 0 + 4 = 6 * (q + 0) + 4 by ring, show 6 * q + 0 + 2 = 6 * (q + 0) + 2 by ring, h1 (q + 2), h5 (q + 1), h4 (q + 1), h2 (q + 1), h1 (q + 1), h5 (q + 0), h4 (q + 0), h2 (q + 0)]; push_cast; ring

@@ -45,7 +45,7 @@ private theorem word_eq (n : ℕ) :
   induction n with
   | zero => rfl
   | succ n ih =>
-    rw [show n + 1 + 1 = (n + 1) + 1 by rfl, word, ih, gaps]
+    rw [word, ih, gaps]
     change false :: false :: true :: true :: false :: rewriteWord (body (gaps n).2 (gaps n).1) = _
     rw [step_body]
     rfl
@@ -117,7 +117,6 @@ private theorem weighted (n k : ℕ) : (a (n+k+1) : ℤ) = weight k ⬝ᵥ state
     rw [state_step, dotProduct_mulVec, ← weight] at h
     simpa only [show n + 1 + k + 1 = n + (k + 1) + 1 by omega] using h
 
-set_option maxHeartbeats 4000000 in
 private theorem weight_identity :
     weight 5 = (2:ℤ) • weight 4 - weight 3 + (2:ℤ) • weight 2 - (3:ℤ) • weight 1 + weight 0 := by
   decide
@@ -129,9 +128,7 @@ theorem main (n : ℕ) (hn : 5 ≤ n) :
   · subst n
     decide
   obtain ⟨k, rfl⟩ : ∃ k, n = k + 6 := ⟨n - 6, by omega⟩
-  simp only [show k + 6 = k+5+1 by omega, show k + 5 + 1 - 1 = k+4+1 by omega,
-    show k + 5 + 1 - 2 = k+3+1 by omega, show k + 5 + 1 - 3 = k+2+1 by omega,
-    show k + 5 + 1 - 4 = k+1+1 by omega, show k + 5 + 1 - 5 = k+0+1 by omega]
+  simp
   rw [weighted k 5, weighted k 4, weighted k 3, weighted k 2, weighted k 1, weighted k 0, weight_identity]
   simp only [add_dotProduct, sub_dotProduct, smul_dotProduct]
   rfl

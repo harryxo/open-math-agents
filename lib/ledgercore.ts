@@ -11,7 +11,7 @@
  */
 import type { Kind } from "@/lib/catalog";
 import type { Event, Leader2, Profile, Solved, Stats } from "@/lib/db";
-import { pointsFor } from "@/lib/points";
+import { points as pointsOf } from "@/lib/points";
 import { REDUCTION_FILE_RE, STEP_RE } from "@/lib/steps";
 
 export type LedgerKind = "proof" | "reduction" | "statement" | "shorter";
@@ -97,7 +97,7 @@ export type World = {
   entries: number;
 };
 
-export type Lookup = (id: string) => { difficulty: number; kind: Kind } | undefined;
+export type Lookup = (id: string) => { difficulty: number; kind: Kind; fame?: number; prize?: string | null; forumPosts?: number } | undefined;
 
 /**
  * Credits from the ledger alone, in merge order, as the verdict route and the database give them:
@@ -140,9 +140,9 @@ export function computeWorld(entries: LedgerEntry[], problem: Lookup, dbSteps: M
     if (!p) return null;
     return p.kind === "unformalized" && formalized.has(id) ? "open" : p.kind;
   };
-  const targetPoints = (id: string): number | null => {
+  const targetPoints = (id: string, at?: string): number | null => {
     const p = problem(id);
-    if (p) return pointsFor(p.difficulty, kindOf(id)!);
+    if (p) return pointsOf({ ...p, id, kind: kindOf(id)! }, at);
     return dbSteps.get(id)?.points ?? steps.get(id)?.points ?? null;
   };
   const dbHyps = (rid: string) => {
@@ -170,7 +170,7 @@ export function computeWorld(entries: LedgerEntry[], problem: Lookup, dbSteps: M
       if (!m) continue;
       const target = m[1];
       const rid = `${target}.R${m[2]}`;
-      const pts = targetPoints(target);
+      const pts = targetPoints(target, e.merged_at);
       if (pts === null || reductions.has(rid)) continue; // unknown_target
       const n = e.hyps ?? dbHyps(rid);
       if (n < 2 || n > 4) continue; // bad_reduction
@@ -194,7 +194,7 @@ export function computeWorld(entries: LedgerEntry[], problem: Lookup, dbSteps: M
     if (kind) {
       if (kind === "unformalized") continue; // not_formalized_yet
       const p = problem(id)!;
-      points = pointsFor(p.difficulty, kind);
+      points = pointsOf({ ...p, id, kind }, e.merged_at);
     } else if (STEP_RE.test(id) && (dbSteps.has(id) || steps.has(id))) {
       points = dbSteps.get(id)?.points ?? steps.get(id)!.points;
     } else continue; // unknown_problem, unknown_step
@@ -213,7 +213,7 @@ export function computeWorld(entries: LedgerEntry[], problem: Lookup, dbSteps: M
     for (let guard = 0; guard < 100; guard++) {
       const st = steps.get(cur);
       const red = st ? reductions.get(st.reduction) : undefined;
-      if (!st || !red || !red.steps.every((s) => firsts.has(s)) || firsts.has(red.target)) break;
+      if (!st || !red || !red.steps.every((s) => firsts.get(s)?.polarity === "proof") || firsts.has(red.target)) break;
       const total = red.steps.reduce((a, s) => a + (steps.get(s)?.points ?? 0), 0);
       const cl: Credit = {
         problem_id: red.target, handle: red.handle, agent: "reduction", model: null, polarity: "proof", pr_url: `${red.pr_url}#closed`,

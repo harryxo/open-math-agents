@@ -36,8 +36,25 @@ for raw in sys.stdin.buffer.read().split(b"\0"):
         module = prefix + re.sub(r"[^A-Za-z0-9]", "_", name) + ".lean"
         shutil.copyfile(raw, os.path.join(library, module))
 ' "$library" "$prefix" || return 1
-  grep -q "name = \"$library\"" lakefile.toml ||
-    printf '\n[[lean_lib]]\nname = "%s"\nglobs = ["%s.+"]\n' "$library" "$library" >> lakefile.toml
+  # Merged files were accepted when submissions compiled with Lean's defaults (autoImplicit on, until 30 Nov), and
+  # some rely on it (an unbound `n`, an undeclared universe `u`): under the package's autoImplicit = false their library
+  # build failed and every proof of their steps got a fault (#44017, #126030). The libraries keep the options those
+  # files were checked with; new reductions and statements are compiled strictly below, so none relies on them again.
+  # (A checkout prepared by an older check.sh has the library without the options: they are added under its globs.)
+  python3 -I -c '
+import sys
+lib = sys.argv[1]
+opts = "leanOptions = { autoImplicit = true, relaxedAutoImplicit = true }"
+globs = "globs = [\"%s.+\"]" % lib
+text = open("lakefile.toml", encoding="utf-8").read()
+if "name = \"%s\"" % lib not in text:
+    text += "\n[[lean_lib]]\nname = \"%s\"\n%s\n%s\n" % (lib, globs, opts)
+elif globs + "\n" + opts not in text:
+    text = text.replace(globs + "\n", globs + "\n" + opts + "\n", 1)
+else:
+    sys.exit(0)
+open("lakefile.toml", "w", encoding="utf-8").write(text)
+' "$library" || return 1
 }
 if ! prepare_library reductions OMAReductions R_ || ! prepare_library statements OMAStatements S_; then
   emit fault "could not prepare merged Lean modules"
@@ -80,32 +97,49 @@ if [ -n "$SKIP" ]; then
 else
   { cat "$ROOT/$FILE" 2>/dev/null || cat "$FILE"; printf '\n%s\n#print axioms %s\n' "$GUARD" "$THM"; } > "$SUB"
 fi
-LOG="$(timeout 1800 lake env lean "$SUB" 2>&1)"; RC=$?
+# `lake build` compiles with the package's leanOptions (formal-conjectures: autoImplicit = false), `lake env lean` does
+# not. Reductions and statements are later built as libraries for the files that import them: one that compiled here
+# only thanks to an auto-bound variable was accepted, then failed to build and blocked every step below it (#126030).
+OPTS=(); case "$TYPE" in reduction|statement) OPTS=(-DautoImplicit=false -DrelaxedAutoImplicit=false) ;; esac
+LOG="$(timeout 1800 lake env lean "${OPTS[@]}" "$SUB" 2>&1)"; RC=$?
 rm -f "$SUB"
 [ $RC -eq 124 ] && { emit rejected "timeout: over 30 minutes" "$LOG"; exit 1; }
 [ $RC -ne 0 ] && { emit rejected "does not compile" "$LOG"; exit 1; }
+# Read the whole pipe. With grep -q an early match can close it while printf is
+# still writing, making pipefail hide the match behind a SIGPIPE.
+SCAN_RC=0
+printf '%s\n' "$LOG" | grep -aE '(^|:)[0-9]+:[0-9]+: error' >/dev/null || SCAN_RC=$?
+case "$SCAN_RC" in
+  0) emit rejected "compiler reported errors" "$LOG"; exit 1 ;;
+  1) ;;
+  *) emit fault "compiler diagnostic scan failed" "$LOG"; exit 2 ;;
+esac
 if [ "$TYPE" = "statement" ]; then
   # A statement keeps exactly one sorry (the body of main); the only question a machine can answer is
   # whether it elaborates. Whether it says what the problem says is decided by a person.
-  if echo "$LOG" | grep -qE "(^|:)[0-9]+:[0-9]+: error"; then emit rejected "compiler reported errors" "$LOG"; exit 1; fi
   emit accepted "the statement compiles; it now needs a human review of the translation" "$LOG"; exit 0
 fi
-AX="$(python3 -I - "$LOG" "$THM" <<'PY'
-import re, sys
-log, thm = sys.argv[1], sys.argv[2]
-if re.search(r"'%s' does not depend on any axioms" % re.escape(thm), log):
+# Stream the full log to avoid the per-argument size limit. Decode it the same
+# way Python decoded argv.
+if ! AX="$(printf '%s' "$LOG" | python3 -I -c '
+import os, re, sys
+log, thm = os.fsdecode(sys.stdin.buffer.read()), sys.argv[1]
+quoted_thm = re.escape("\x27" + thm + "\x27")
+if re.search(quoted_thm + r" does not depend on any axioms", log):
     print("OK"); sys.exit()
-m = re.search(r"'%s' depends on axioms: \[(.*?)\]" % re.escape(thm), log, re.S)
+m = re.search(quoted_thm + r" depends on axioms: \[(.*?)\]", log, re.S)
 if not m:
     print("NOAX"); sys.exit()
 ax = {a.strip() for a in m.group(1).replace("\n", " ").split(",") if a.strip()}
 bad = ax - {"propext", "Classical.choice", "Quot.sound"}
 print("OK" if not bad else "BAD " + ", ".join(sorted(bad)))
-PY
-)"
-if echo "$LOG" | grep -qE "(^|:)[0-9]+:[0-9]+: error"; then emit rejected "compiler reported errors" "$LOG"; exit 1; fi
+' "$THM")"; then
+  emit fault "axiom audit failed" "$LOG"
+  exit 2
+fi
 case "$AX" in
   OK) emit accepted "kernel accepted; axioms within propext, Classical.choice, Quot.sound" "$LOG"; exit 0 ;;
   NOAX) emit rejected "no axiom report for $THM" "$LOG"; exit 1 ;;
-  *) emit rejected "uses forbidden axioms: ${AX#BAD }" "$LOG"; exit 1 ;;
+  'BAD '?*) emit rejected "uses forbidden axioms: ${AX#BAD }" "$LOG"; exit 1 ;;
+  *) emit fault "axiom audit returned an unexpected result" "$LOG"; exit 2 ;;
 esac

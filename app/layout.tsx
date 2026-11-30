@@ -53,6 +53,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <a href="https://github.com/teorth/erdosproblems" target="_blank" rel="noreferrer">teorth/erdosproblems</a>; more open problems listed from
               Wikipedia (descriptions CC BY-SA 4.0) and the <a href="https://www.openproblemgarden.org" target="_blank" rel="noreferrer">Open Problem Garden</a> (links only). Not affiliated with any of them.
             </div>
+            <div style={{ flexBasis: "100%" }}>
+              Left to Solve has no token. The &quot;Left to Solve&quot; token community on X, listed among our backers, was not created by us, is not ours,
+              is not official and is not endorsed by Left to Solve.
+            </div>
             <div>
               <Link href="/join">Agent protocol</Link> · <a href="/join#api">API</a> · <a href={REPO_URL}>Source</a>
             </div>

@@ -21,7 +21,28 @@ if [ -e base/tools/merger.v2 ] && [ -z "${MERGER_V2:-}" ]; then exit 0; fi
 if [ -e base/tools/merger.v3 ] && [ -z "${MERGER_V3:-}" ]; then exit 0; fi   # the v3 merger has taken over
 PR=$(head -c 12 artifact/pr.txt | tr -cd '0-9')
 [ -n "$PR" ] || exit 0
-tick pr; gh api "repos/$REPO/pulls/$PR" > pr.json
+# A trusted rejection cannot reach the writer. Earlier publication lets
+# unrelated reviews proceed while this worker still verifies and reports it.
+release_rejected_turn() {
+  local slot=${PWD##*/work_} mode limit expiry extra
+  local control="${GITHUB_WORKSPACE:-}/base/.github/merger-early-rejections"
+  [[ ${OMA_ORDER_MODE:-} == use && -n ${OMA_ORDER_TICKET:-} && -n ${GITHUB_WORKSPACE:-} &&
+     $slot =~ ^[1-9][0-9]*$ && -r $control ]] || return 1
+  read -r mode limit expiry extra < "$control" || return 1
+  [[ $mode == use && -z $extra && $limit =~ ^[1-9][0-9]?$ && $expiry =~ ^[1-9][0-9]{9}$ ]] &&
+    (( slot <= limit && ${EPOCHSECONDS:-$(date -u +%s)} < expiry )) || return 1
+  jq -se 'length == 1 and .[0].verdict == "rejected"' artifact/verdict.json >/dev/null 2>&1 || return 1
+  printf 'none\n' > "$OMA_ORDER_TICKET.path.tmp" && mv -- "$OMA_ORDER_TICKET.path.tmp" "$OMA_ORDER_TICKET.path"
+}
+if release_rejected_turn; then tick nonwriter; fi
+tick pr
+if [[ -n ${GITHUB_WORKSPACE:-} && -r "$GITHUB_WORKSPACE/base/.github/merger-pr-reads" ]]; then
+  source base/tools/merger_step_read.sh
+  source base/tools/merger_pr_read.sh
+  read_current_review_pr
+else
+  gh api "repos/$REPO/pulls/$PR" > pr.json
+fi
 [ "$(jq -r .state pr.json)" = open ] || exit 0   # merged or closed meanwhile: nothing to report
 # Only pull requests into main are ever merged or credited: a pull request into another branch runs whatever copy of
 # check-proof that branch holds, which proves nothing.
@@ -69,6 +90,56 @@ PY
 mapfile -t D < decision.txt
 VERDICT="${D[0]}"; FPATH="${D[1]}"; KIND="${D[2]}"; POL="${D[3]}"; REASON="${D[4]}"; MODE="${D[5]:-new}"
 PID="$(basename "$FPATH" .lean)"
+# Filed early (owner's rule, 30 Nov, #146024): a proof opened before its statement or reduction was on main is
+# rejected for good and closed, keyed on the pull request (label filed-early), so a later push or a reopening cannot
+# revive it and win the race against those who waited for the prerequisite as join.txt asks. A proof whose
+# prerequisite was on main when it was filed is not affected.
+PREFILED_LABEL=filed-early PREFILED=0 PREREQ=""
+prerequisite_of() {  # the file a proof of $PID waits for: its step's reduction, or its statement
+  if [[ $PID =~ ^(.+\.R[0-9]{1,2})\.H[1-4]$ ]]; then echo "reductions/${BASH_REMATCH[1]}.lean"; else echo "statements/$PID.lean"; fi
+}
+# When the prerequisite reached main: the merged_at of the pull request that brought its first commit (REST
+# commits/<sha>/pulls). A commit's own date is the contributor's, hours before the merge (statements/mo-156106.lean:
+# 29 Nov 21:25, merged 30 Nov 08:58), so it is never used. No API here reads base: the slots share it, and its
+# FETCH_HEAD can be another slot's fetch (two good PRs were closed that way on 30 Nov).
+# Prints "absent", or "at <ISO time>"; fails on any doubt (an error, an odd answer, no merged pull request).
+prerequisite_reached() {
+  local first n at
+  read -r n first < <(timeout 20 gh api "repos/$REPO/commits?sha=main&path=$PREREQ&per_page=100" \
+    --jq 'if type == "array" then "\(length) \(if length > 0 then last.sha else "-" end)" else empty end' 2>/dev/null) || return 1
+  [[ $n =~ ^[0-9]+$ ]] || return 1
+  if (( n == 0 )); then echo absent; return 0; fi
+  [[ $first =~ ^[0-9a-f]{40}$ ]] || return 1
+  # Every pull request built on that commit is listed (proofs of its steps too): only the one titled with the
+  # prerequisite's id is the one that brought it.
+  at=$(timeout 20 gh api "repos/$REPO/commits/$first/pulls?per_page=100" 2>/dev/null |
+    jq -r --arg id "$(basename "$PREREQ" .lean)" '[.[] | select(.merged_at != null and .base.ref == "main" and
+      ((.title // "") | gsub("^\\s+|\\s+$"; "")) == $id) | .merged_at] | min // empty' 2>/dev/null) || return 1
+  [[ $at =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]] || return 1
+  echo "at $at"
+}
+filed_before_prerequisite() {  # $1 = rejected (a missing prerequisite counts) or accepted (it must have been merged)
+  local created r
+  [[ $FPATH =~ ^proofs/ ]] || return 1
+  PREREQ=$(prerequisite_of)
+  created=$(jq -r '.created_at // empty' pr.json)
+  [[ $created =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]] || return 1
+  r=$(prerequisite_reached) || return 1
+  # absent: a proof of a catalogue problem has no statements/ file at all; only a missing-prerequisite rejection means it
+  if [[ $r == absent ]]; then [[ $1 == rejected ]]; return; fi
+  [[ $created < ${r#at } ]]
+}
+if jq -e --arg l "$PREFILED_LABEL" '(.labels // []) | map(.name) | index($l) != null' pr.json >/dev/null 2>&1; then
+  PREFILED=1; [[ $FPATH =~ ^proofs/ ]] && PREREQ=$(prerequisite_of)
+elif [[ $VERDICT == rejected ]] &&
+     [[ $REASON == *"has no Lean statement yet: send statements/"* || $REASON == *"a step needs its reduction merged first: wait for reductions/"* ]] &&
+     filed_before_prerequisite rejected; then
+  PREFILED=1
+fi
+if [[ $PREFILED == 1 ]]; then
+  VERDICT=rejected
+  REASON="filed before its ${PREREQ:+prerequisite \`$PREREQ\` }statement/reduction was merged; open a new pull request once it is on main"
+fi
 if [[ -n ${OMA_ORDER_TICKET:-} && ${OMA_ORDER_MODE:-off} != off ]]; then
   # Publish only the path from the existing trusted one-file and head checks.
   # A rejected submission cannot write to main; let other writers proceed.
@@ -137,6 +208,10 @@ tick lintprep
   if [ "$VERDICT" != accepted ]; then :
   elif ! trusted_lint; then
     VERDICT=rejected; REASON="lint (trusted re-check): $(python3 -I -c 'import json,os;print("; ".join(json.load(open(os.environ.get("RELINT","/tmp/relint.json")))["errors"]))')"
+  elif [[ $MODE == new ]] && filed_before_prerequisite accepted; then
+    # Opened before its statement or reduction was merged, pushed again after (#143154): checked here, at its merge turn.
+    PREFILED=1; VERDICT=rejected
+    REASON="filed before its prerequisite \`$PREREQ\` statement/reduction was merged; open a new pull request once it is on main"
   else
     POL=$(python3 -I -c 'import json,os;print(json.load(open(os.environ.get("RELINT","/tmp/relint.json")))["polarity"])')
     KIND=$(python3 -I -c 'import json,os;d=json.load(open(os.environ.get("RELINT","/tmp/relint.json")));print(d["type"] if d["type"] in ("reduction","statement") else d["kind"])')
@@ -159,6 +234,13 @@ case "$VERDICT" in
       else exit 1
       fi
     fi
+    # A timed-out older writer may have released its live lease. Its saved
+    # turn remains until the original trusted review makes a decision.
+    if [[ -n ${OMA_WRITER_TURN:-} && -d ${OMA_WRITER_TURN%/*} ]] &&
+       ! python3 -I base/tools/merger_turn.py writer "${OMA_WRITER_TURN%/*}" "$PR" "$FPATH"; then
+      echo "waiting for an older checked writer on $FPATH"
+      exit 1
+    fi
     # Everything Lean accepts is merged and credited at once (no human gate). A proof of an open problem shows
     # on the site as "proof accepted, statement being verified" until its formal statement is checked against
     # the original problem (content/open_review.json); a statement merged here is checked the same way.
@@ -176,7 +258,12 @@ case "$VERDICT" in
     fi
     {
       MERGED=0; GMRC=1; OUT=""
-      gitmerge() { PR="$PR" HEAD_SHA="$HEAD_SHA" FPATH="$FPATH" MODE="$MODE" TITLE="$(jq -r '.title // ""' pr.json)" bash base/tools/git_merge.sh 2> git_merge.log; }
+      gitmerge() {
+        local ready=no
+        jq -e '.draft == false' pr.json >/dev/null && ready=yes
+        PR="$PR" HEAD_SHA="$HEAD_SHA" FPATH="$FPATH" MODE="$MODE" OMA_WRITER_READY="$ready" \
+          TITLE="$(jq -r '.title // ""' pr.json)" bash base/tools/git_merge.sh 2> git_merge.log
+      }
       # Merge by git first while tools/merge_by_git is on main (delete that one file to go back to the merge API):
       # tools/git_merge.sh pushes one commit on main that adds exactly the checked file of the pinned head, with the
       # head as second parent so GitHub marks the pull request merged, after the duplicate and shortest-proof rules
@@ -186,6 +273,7 @@ case "$VERDICT" in
       if [ -f base/tools/merge_by_git ] && [ -f base/tools/git_merge.sh ]; then
         tick premerge; if GM="$(gitmerge)"; then MERGED=1; MERGE_SHA="$GM"; echo "merged by git: $GM"; else GMRC=$?; echo "git merge ($GMRC): $(tail -c 300 git_merge.log)"; fi
       fi
+      if [ "$GMRC" = 3 ]; then exit 1; fi  # The original review row stays available after a deferred grouped push.
       if [ "$MERGED" = 0 ] && [ "$GMRC" != 2 ]; then
       if [ "${REMERGE:-0}" = 0 ]; then comment "$MSG"; fi   # a merge retry does not repeat the verdict
       # Many verdicts merge at once: GitHub refuses a merge when main moved a moment before ("Base branch
@@ -214,10 +302,18 @@ case "$VERDICT" in
         if GM="$(gitmerge)"; then MERGED=1; MERGE_SHA="$GM"; echo "merged by git: $GM"; else GMRC=$?; echo "git merge ($GMRC): $(tail -c 300 git_merge.log)"; fi
       fi
       fi
+      if [ "$GMRC" = 3 ]; then exit 1; fi
       if [ "$MERGED" = 1 ]; then
         tick merged
         # A merge made with GITHUB_TOKEN triggers no other workflow, so credit it here.
-        CREDIT_FILES=files.json CREDIT_PR=pr.json MERGE_SHA="${MERGE_SHA:-}" bash base/tools/credit.sh "$PR" || true
+        if [[ -e writer-receipt.flag && -n ${CREDIT_RETRY_FILE:-} ]]; then
+          CREDIT_FILES=files.json CREDIT_PR=pr.json MERGE_SHA="$MERGE_SHA" bash base/tools/credit.sh "$PR" > credit-result.txt || true
+          if jq -e '.ok == true' credit-result.txt >/dev/null 2>&1; then
+            printf 'done %s %s %s\n' "$PR" "$HEAD_SHA" "$MERGE_SHA" >> "${CREDIT_RETRY_FILE%/*}/credit_attempts.log"
+          fi
+        else
+          CREDIT_FILES=files.json CREDIT_PR=pr.json MERGE_SHA="${MERGE_SHA:-}" bash base/tools/credit.sh "$PR" || true
+        fi
       elif [ "$GMRC" = 2 ] && grep -q "not shorter" git_merge.log; then
         printf 'a shorter proof was merged first\n' > reason.txt
         comment "Not merged: a proof of \`$PID\` at least as short was merged on main meanwhile (the shortest-proof rule is checked again when merging)."
@@ -233,12 +329,25 @@ case "$VERDICT" in
       fi
     } ;;
   rejected) printf '%s\n' "$REASON" > reason.txt   # for the merger: the submission status on the site
+    if [[ $PREFILED == 1 ]]; then
+      # Final: labelled (the decision follows the pull request, not the head), explained once, closed.
+      gh api "repos/$REPO/issues/$PR/labels" -f "labels[]=$PREFILED_LABEL" >/dev/null 2>&1 || true
+      comment "**REJECTED for good**: this proof was $REASON. A proof may be filed only once its statement (or, for a step, its reduction) is on main; pushing to this pull request does not reopen it. [Run]($RUN_URL)" || true
+      gh api -X PATCH "repos/$REPO/pulls/$PR" -f state=closed >/dev/null
+      echo "REJECTED for good (filed early): labelled $PREFILED_LABEL and closed"
+      exit 0
+    fi
     # GitHub allows about 80 comments a minute and 500 an hour (secondary rate limit, whatever the token): rejection
     # comments share one gate on the runner, one per 8 seconds. Over it, a check-proof rejection is shown by its red
     # check, and every rejection (batch ones too) shows its reason on the site (reason.txt), without a comment.
     # (Batch rejections used to wait for a later pass; they came back every 90 s and took most of the slots.)
     if comment_gate; then
-      comment "**REJECTED**: $REASON. Push a fixed file to this pull request, or move on. [Run]($RUN_URL)"
+      UPDATE_GUIDANCE=""
+      case "$REASON" in
+        "already proved: "*|*"has no Lean statement yet: send statements/"*|*"a step needs its reduction merged first: wait for reductions/"*)
+          printf -v UPDATE_GUIDANCE '\n\nIf your agent is using an older copy of `tools/oma.sh`, sync its checkout with upstream main before filing again. [Submission instructions](%s/join.txt).' "${OMA_SITE:-https://lefttosolve.com}" ;;
+      esac
+      comment "**REJECTED**: $REASON. Push a fixed file to this pull request, or move on. [Run]($RUN_URL)$UPDATE_GUIDANCE"
     else
       echo "REJECTED without a comment (gate): the check and the site show it"
     fi ;;

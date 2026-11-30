@@ -5,7 +5,8 @@
 #                   bv-<MAX_SHARDS - 1>, whatever the shard count was) and the previous census
 #   reviewed.tsv    exact PR and head pairs already disposed of by the trusted merger in this snapshot
 #   green-queue.tsv  checkpoint time, then PR/head pairs with individual green checks waiting for the merger
-#   rej.tsv         heads check-proof.yml rejected (runs concluded "failure"): the previous census plus the runs created
+#   rej.tsv         heads check-proof.yml already answered (runs concluded "failure", and since 30 Nov "success" too:
+#                   the merger gives those itself): the previous census plus the runs created
 #                   since its cursor minus 6 hours (a run can finish hours after it was created); the first census
 #                   reads them all, in 6-hour slices (GitHub lists at most 1,000 runs per query)
 #                   Only rejections whose verdict can still reach the pull request count (see REJ_FROM below).
@@ -50,13 +51,36 @@ for K in $(seq 0 $(( MAX_SHARDS - 1 ))); do
     if [[ -s "$T/s$K/routes.tsv" ]]; then cat "$T/s$K/routes.tsv" >> "$OUT/routes.tsv"; fi
   fi
 done
-# check-proof rejections, in 6-hour slices from the cursor minus 6 hours (the first time: from the start)
+# check-proof rejections, from the cursor minus 6 hours (the first time: from the start, in 6-hour slices). GitHub
+# lists at most 1,000 runs per query and check-proof rejects ~700 heads an hour (30 Nov), so a 6-hour slice dropped
+# three rejections in four, which the shards then checked again: 15-minute slices after the first census.
 FROM=$(( $(date -u -d "${CURSOR:-2026-11-25T00:00:00Z}" +%s) - 21600 )); NOW=$(date -u +%s)
-for (( A = FROM; A < NOW; A += 21600 )); do
-  B=$(( A + 21600 ))
-  gh api --paginate "repos/$REPO/actions/workflows/check-proof.yml/runs?status=failure&per_page=100&created=$(date -u -d "@$A" +%FT%TZ)..$(date -u -d "@$B" +%FT%TZ)" \
-    --jq '.workflow_runs[] | [.display_title, .head_sha, .created_at] | @tsv' >> "$T/runs.tsv" || { echo "cannot list check-proof runs" >&2; exit 1; }
-done
+SLICE=900; [ -n "$CURSOR" ] || SLICE=21600
+# Each slice is retried (a 502 on one of ~30 slices failed the whole census at 09:27 on 30 Nov, and with it the run).
+# A rejection list that still cannot be read stops the census, as before; a missing slice of accepted heads only
+# means those heads may be checked again, so the census goes on.
+list_check_runs() {  # $1 conclusion, $2 from (unix time): runs created since, as title, head, creation time
+  local A B TRY OK
+  for (( A = $2; A < NOW; A += SLICE )); do
+    B=$(( A + SLICE )); OK=0
+    for TRY in 1 2 3 4; do
+      if gh api --paginate "repos/$REPO/actions/workflows/check-proof.yml/runs?status=$1&per_page=100&created=$(date -u -d "@$A" +%FT%TZ)..$(date -u -d "@$B" +%FT%TZ)" \
+          --jq '.workflow_runs[] | [.display_title, .head_sha, .created_at] | @tsv' > "$T/slice.tsv"; then OK=1; break; fi
+      (( TRY < 4 )) && sleep $(( ${CENSUS_RETRY_PAUSE:-10} * TRY ))
+    done
+    if (( ! OK )); then
+      [[ $1 == success ]] && { echo "census: accepted runs from $(date -u -d "@$A" +%FT%TZ) unreadable, skipped" >&2; continue; }
+      echo "cannot list check-proof runs" >&2; exit 1
+    fi
+    cat "$T/slice.tsv" >> "$T/runs.tsv"
+  done
+}
+list_check_runs failure "$FROM"
+# Heads check-proof accepted are not checked again either: their green run goes to the merger like any other
+# (tools/verdict_one.sh), and the shards' capacity goes to heads with no verdict at all (a run that never started,
+# was left at action_required, or failed on our side). A green run is a few minutes old when it finishes, so one
+# hour back from the cursor suffices; they join rej.tsv, the census's list of heads check-proof already answered.
+[ -z "$CURSOR" ] || list_check_runs success $(( FROM + 18000 ))
 # The repository moved to lefttosolve2 on 28 Nov 2026 at 08:22 UTC and the artifacts of earlier check-proof runs did
 # not come along: the merger cannot read those verdicts, so a rejection from before the move never reached its pull
 # request (956 open PRs from 02:00-03:30 alone had no comment). Rejections from runs created before REJ_FROM are not
@@ -70,25 +94,53 @@ for PAGE in $(seq 1 10); do
 done
 # Run IDs are provisional. Only a PR + full head disposition can suppress a
 # redundant batch check. A failed read leaves the ordinary census in force.
-SNAP=$(gh api "repos/$REPO/branches/merger-state" --jq '[.commit.sha, .commit.commit.committer.date] | @tsv' 2>/dev/null) || SNAP=""
-IFS=$'\t' read -r STATE_SHA STATE_TIME <<< "$SNAP"
-if [[ "$STATE_SHA" =~ ^[0-9a-f]{40}$ ]] &&
-    gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/done.list?ref=$STATE_SHA" > "$T/merger-done"; then
-  LC_ALL=C sed -nE 's/^pr\.([0-9]+)\.([0-9a-f]{40})$/\1	\2/p' "$T/merger-done" > "$OUT/reviewed.tsv"
-  # Only infer missing decisions from a recent, consistent checkpoint. A failed
-  # read can still suppress duplicate work from positive head receipts.
-  SAVED=$(date -u -d "$STATE_TIME" +%s 2>/dev/null) || SAVED=0
-  AGE=$(( $(date -u +%s) - SAVED ))
-  if (( AGE >= 0 && AGE < 1200 )); then
-    gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/queue.tsv?ref=$STATE_SHA" > "$T/merger-queue.tmp" &&
-      mv "$T/merger-queue.tmp" "$T/merger-queue"
+STATE_SHA=""
+CHECKPOINT_SAVED=0
+recent_checkpoint() {
+  local age=$(( $(date -u +%s) - CHECKPOINT_SAVED ))
+  (( age >= 0 && age < 1200 ))
+}
+read_api_checkpoint() {
+  local snap stamp
+  snap=$(gh api "repos/$REPO/branches/merger-state" --jq '[.commit.sha, .commit.commit.committer.date] | @tsv' 2>/dev/null) || return 1
+  IFS=$'\t' read -r STATE_SHA stamp <<< "$snap"
+  [[ "$STATE_SHA" =~ ^[0-9a-f]{40}$ ]] || { STATE_SHA=""; return 1; }
+  gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/done.list?ref=$STATE_SHA" > "$T/done.tmp" &&
+    mv "$T/done.tmp" "$T/merger-done" || return 1
+  CHECKPOINT_SAVED=$(date -u -d "$stamp" +%s 2>/dev/null) || CHECKPOINT_SAVED=0
+  if recent_checkpoint; then
+    gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/queue.tsv?ref=$STATE_SHA" > "$T/queue.tmp" &&
+      mv "$T/queue.tmp" "$T/merger-queue" || return 1
   fi
+}
+read_git_checkpoint() {
+  # Read the same commit if the branch API supplied it. If the branch lookup
+  # failed, the named ref in this single fetch pins both files and their age.
+  local store="$T/checkpoint.git" revision
+  git init -q --bare "$store" &&
+    GIT_TERMINAL_PROMPT=0 timeout 30 git -C "$store" fetch -q --no-tags --depth=1 \
+      "${GITHUB_SERVER_URL:-https://github.com}/$REPO.git" "${STATE_SHA:-refs/heads/merger-state}" || return 1
+  revision=$(git -C "$store" rev-parse --verify 'FETCH_HEAD^{commit}') || return 1
+  [[ -z "$STATE_SHA" || "$STATE_SHA" == "$revision" ]] || return 1
+  git -C "$store" cat-file blob "$revision:done.list" > "$T/done.tmp" &&
+    mv "$T/done.tmp" "$T/merger-done" || return 1
+  CHECKPOINT_SAVED=$(git -C "$store" show -s --format=%ct "$revision") || CHECKPOINT_SAVED=0
+  if recent_checkpoint; then
+    git -C "$store" cat-file blob "$revision:queue.tsv" > "$T/queue.tmp" &&
+      mv "$T/queue.tmp" "$T/merger-queue" || return 1
+  fi
+  echo "census: read merger checkpoint $revision through git"
+}
+rm -f "$T/merger-done" "$T/merger-queue"
+read_api_checkpoint || read_git_checkpoint || true
+if [[ -f "$T/merger-done" ]]; then
+  LC_ALL=C sed -nE 's/^pr\.([0-9]+)\.([0-9a-f]{40})$/\1\t\2/p' "$T/merger-done" > "$OUT/reviewed.tsv"
 else
   : > "$OUT/reviewed.tsv"
 fi
 : > "$OUT/green-queue.tsv"
 export REJ_FROM
-CHECKPOINT_TIME="${SAVED:-0}" python3 -I - "$T" "$OUT" <<'PY'
+CHECKPOINT_TIME="${CHECKPOINT_SAVED:-0}" python3 -I - "$T" "$OUT" <<'PY'
 import json, os, re, sys, time
 t, out = sys.argv[1], sys.argv[2]
 done = {}

@@ -62,14 +62,11 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a306366.main := by
         (hrv (m + 1)).1]
   intro n hn
   obtain ⟨m, hm⟩ : ∃ m, m = (n - 1) / 3 := ⟨_, rfl⟩
-  rcases (by omega : n = 3 * m + 1 ∨ n = 3 * m + 2 ∨ n = 3 * m + 3) with h | h | h
+  rcases (by omega : n = 3 * m + 1 ∨ n = 3 * m + 2 ∨ n = 3 * m + 3) with h | h
   · -- block 2m+1
     have hb := ha (2 * m + 1) (by omega) n (by rw [(hqv m).1]; omega)
       (by rw [show 2 * m + 1 + 1 = 2 * m + 2 by ring, (hqv m).2]; omega)
     rw [hb, show (2 * n + 2) / 3 = 2 * m + 1 by omega]
-  · have hb := ha (2 * m + 2) (by omega) n (by rw [(hqv m).2]; omega)
-      (by rw [show 2 * m + 2 + 1 = 2 * (m + 1) + 1 by ring, (hqv (m + 1)).1]; omega)
-    rw [hb, show (2 * n + 2) / 3 = 2 * m + 2 by omega]
   · have hb := ha (2 * m + 2) (by omega) n (by rw [(hqv m).2]; omega)
       (by rw [show 2 * m + 2 + 1 = 2 * (m + 1) + 1 by ring, (hqv (m + 1)).1]; omega)
     rw [hb, show (2 * n + 2) / 3 = 2 * m + 2 by omega]

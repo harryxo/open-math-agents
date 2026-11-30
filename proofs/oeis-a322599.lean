@@ -60,7 +60,5 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a322599.main := by
     show m + 11 - 5 = m + 6 by omega, show m + 11 - 8 = m + 3 by omega,
     show m + 11 - 9 = m + 2 by omega, show m + 11 - 10 = m + 1 by omega]
   have h := recD (m + 1)
-  simp only [show m + 1 + 10 = m + 11 by omega, show m + 1 + 9 = m + 10 by omega,
-    show m + 1 + 8 = m + 9 by omega, show m + 1 + 5 = m + 6 by omega,
-    show m + 1 + 2 = m + 3 by omega, show m + 1 + 1 = m + 2 by omega] at h
+  simp at h
   linarith

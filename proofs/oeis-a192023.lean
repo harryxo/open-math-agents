@@ -22,10 +22,9 @@ theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a192023.main) := by
   have hsum : (∑ x : Fin 1 × Fin 2, ∑ y : Fin 1 × Fin 2, (comb 1).dist x y) = 0 + 1 + (1 + 0) := by
     simp only [Fintype.sum_prod_type, Fin.sum_univ_one, Fin.sum_univ_two, SimpleGraph.dist_self,
       h01, h10]
-  have hw2 : wiener 1 = (0 + 1 + (1 + 0)) / 2 := by
+  have hw : wiener 1 = 1 := by
     unfold wiener
     rw [hsum]
-  have hw : wiener 1 = 1 := hw2.trans (by norm_num)
   have h := H 3 (by norm_num)
   rw [hc, show (3 : ℕ) - 2 = 1 from rfl, hw] at h
   omega

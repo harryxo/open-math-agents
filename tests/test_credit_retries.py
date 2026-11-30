@@ -74,6 +74,56 @@ class RetryRecovery(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(inbox.read_text(), "17\n")
 
+    def test_exact_receipt_survives_legacy_acknowledgement_and_refused_credit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = root / "base/tools/credit.sh"
+            script.parent.mkdir(parents=True)
+            script.write_text(
+                '[[ "$1" == 17 && "$CREDIT_EXPECT_HEAD" == "$EXPECTED_HEAD" && '
+                '"$CREDIT_EXPECT_MERGE" == "$EXPECTED_MERGE" ]] || exit 1\n'
+                'printf "%s\\n" "$RESPONSE"\n'
+            )
+            record = f"17 {'a' * 40} {'b' * 40}\n"
+            inbox = root / "credit_retry.txt"
+            inbox.write_text("17\n" + record)
+            journal = root / "credit_attempts.log"
+            journal.write_text("done 17\n")
+            env = {**os.environ, "CREDIT_RETRY_FILE": str(inbox), "EXPECTED_HEAD": "a" * 40,
+                   "EXPECTED_MERGE": "b" * 40}
+            cli = [sys.executable, "-I", str(HELPER)]
+            self.assertEqual(subprocess.check_output([*cli, "snapshot"], env=env, text=True), record)
+            subprocess.run([*cli, "retry"], env={**env, "RESPONSE": '{"error":"bad_request"}'}, check=True)
+            self.assertEqual(subprocess.check_output([*cli, "snapshot"], env=env, text=True), record)
+            subprocess.run([*cli, "retry"], env={**env, "RESPONSE": '{"ok":true}'}, check=True)
+            self.assertEqual(subprocess.check_output([*cli, "snapshot"], env=env, text=True), "")
+
+    def test_exact_credit_checks_live_merge_before_post(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "gh").write_text(
+                '#!/bin/sh\ncase "$2" in */files) cat "$FILES";; *) cat "$PULL";; esac\n'
+            )
+            (root / "curl").write_text("#!/bin/sh\ncp credit.json \"$POSTED\"\necho '{\"ok\":true}'\n")
+            for name in ("gh", "curl"):
+                (root / name).chmod(0o755)
+            pull, files, posted = (root / name for name in ("pull", "files", "posted"))
+            files.write_text('[{"filename":"proofs/test.lean","status":"added"}]')
+            head, sha = "a" * 40, "b" * 40
+            pr = dict(number=17, merged=True, base={"ref": "main"}, head={"sha": head},
+                      merge_commit_sha=sha, changed_files=1, user={"login": "author"})
+            env = {**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "REPO": "owner/repo",
+                   "CREDIT_RETRY_FILE": os.devnull, "CREDIT_EXPECT_HEAD": head, "CREDIT_EXPECT_MERGE": sha,
+                   "PULL": str(pull), "FILES": str(files), "POSTED": str(posted)}
+            cmd = ["bash", HELPER.with_name("credit.sh"), "17"]
+            for change in ({"merged": False}, {"head": {"sha": "c" * 40}}, {"merge_commit_sha": "d" * 40}):
+                pull.write_text(json.dumps({**pr, **change}))
+                self.assertNotEqual(subprocess.run(cmd, cwd=root, env=env).returncode, 0)
+                self.assertFalse(posted.exists())
+            pull.write_text(json.dumps(pr))
+            subprocess.run(cmd, cwd=root, env=env, check=True, capture_output=True)
+            self.assertEqual(json.loads(posted.read_text())["mergeSha"], sha)
+
     def test_limit_and_retry_rotation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

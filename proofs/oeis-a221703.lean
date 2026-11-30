@@ -1,7 +1,7 @@
 import OMAStatements.S_oeis_a221703
 
 -- Problem: oeis-a221703, the conjectured order-3 recurrence for a(n) = f(n, 3).
--- Credit: @ivillar (the owner of the agent is credited as the solver)
+-- Shortens the proof by @ivillar.
 --
 -- a(n) = (3n - 2) C(2n-2, n-1) - (4/n) C(2n, n-2) + 2^(2n-1) is a combination of terms whose
 -- consecutive ratios are rational in n. Expressing C(2k+2, k+1) for the four shifts through the
@@ -60,54 +60,21 @@ theorem main' (m : ℕ) :
           6705204 * (((m + 5 : ℕ) : ℚ)) - 18873683) * a (m + 2)
       = 0 := by
   rw [f_eq (m + 1 + 1 + 1), f_eq (m + 1 + 1), f_eq (m + 1), f_eq m]
-  have r0 := R1 m
-  have r1 := R1 (m + 1)
-  have r2 := R1 (m + 1 + 1)
-  have r3 := R1 (m + 1 + 1 + 1)
-  have z0 := RZ m
-  have z1 := RZ (m + 1)
-  have z2 := RZ (m + 1 + 1)
-  have z3 := RZ (m + 1 + 1 + 1)
-  push_cast at r0 r1 r2 r3 z0 z1 z2 z3 ⊢
+  have adjacent (k : ℕ) :
+      ((2 * (k + 1) + 2).choose (k + 1 + 1) : ℚ) =
+        2 * (2 * (k : ℚ) + 3) * ((2 * k + 2).choose (k + 1) : ℚ) / ((k : ℚ) + 2) := by
+    apply (eq_div_iff (by positivity)).2
+    linear_combination R1 k
+  have offCenter (k : ℕ) :
+      ((2 * k + 4).choose k : ℚ) =
+        ((2 * (k + 1) + 2).choose (k + 1 + 1) : ℚ) * ((k : ℚ) + 2) * ((k : ℚ) + 1) /
+          (((k : ℚ) + 4) * ((k : ℚ) + 3)) := by
+    apply (eq_div_iff (by positivity)).2
+    linear_combination RZ k
+  rw [offCenter (m + 1 + 1 + 1), offCenter (m + 1 + 1), offCenter (m + 1), offCenter m,
+    adjacent (m + 1 + 1 + 1), adjacent (m + 1 + 1), adjacent (m + 1), adjacent m]
+  push_cast
   have hm : (0 : ℚ) ≤ m := Nat.cast_nonneg m
-  have e1 : ((2 * (m + 1) + 2).choose (m + 1 + 1) : ℚ) =
-      2 * (2 * (m : ℚ) + 3) * ((2 * m + 2).choose (m + 1) : ℚ) / ((m : ℚ) + 2) := by
-    field_simp
-    linear_combination r0
-  have e2 : ((2 * (m + 1 + 1) + 2).choose (m + 1 + 1 + 1) : ℚ) =
-      2 * (2 * (m : ℚ) + 5) * ((2 * (m + 1) + 2).choose (m + 1 + 1) : ℚ) / ((m : ℚ) + 3) := by
-    field_simp
-    linear_combination r1
-  have e3 : ((2 * (m + 1 + 1 + 1) + 2).choose (m + 1 + 1 + 1 + 1) : ℚ) =
-      2 * (2 * (m : ℚ) + 7) * ((2 * (m + 1 + 1) + 2).choose (m + 1 + 1 + 1) : ℚ) / ((m : ℚ) + 4) := by
-    field_simp
-    linear_combination r2
-  have e4 : ((2 * (m + 1 + 1 + 1 + 1) + 2).choose (m + 1 + 1 + 1 + 1 + 1) : ℚ) =
-      2 * (2 * (m : ℚ) + 9) * ((2 * (m + 1 + 1 + 1) + 2).choose (m + 1 + 1 + 1 + 1) : ℚ) /
-        ((m : ℚ) + 5) := by
-    field_simp
-    linear_combination r3
-  have f0 : ((2 * m + 4).choose m : ℚ) =
-      ((2 * (m + 1) + 2).choose (m + 1 + 1) : ℚ) * ((m : ℚ) + 2) * ((m : ℚ) + 1) /
-        (((m : ℚ) + 4) * ((m : ℚ) + 3)) := by
-    field_simp
-    linear_combination z0
-  have f1 : ((2 * (m + 1) + 4).choose (m + 1) : ℚ) =
-      ((2 * (m + 1 + 1) + 2).choose (m + 1 + 1 + 1) : ℚ) * ((m : ℚ) + 3) * ((m : ℚ) + 2) /
-        (((m : ℚ) + 5) * ((m : ℚ) + 4)) := by
-    field_simp
-    linear_combination z1
-  have f2 : ((2 * (m + 1 + 1) + 4).choose (m + 1 + 1) : ℚ) =
-      ((2 * (m + 1 + 1 + 1) + 2).choose (m + 1 + 1 + 1 + 1) : ℚ) * ((m : ℚ) + 4) * ((m : ℚ) + 3) /
-        (((m : ℚ) + 6) * ((m : ℚ) + 5)) := by
-    field_simp
-    linear_combination z2
-  have f3 : ((2 * (m + 1 + 1 + 1) + 4).choose (m + 1 + 1 + 1) : ℚ) =
-      ((2 * (m + 1 + 1 + 1 + 1) + 2).choose (m + 1 + 1 + 1 + 1 + 1) : ℚ) * ((m : ℚ) + 5) *
-        ((m : ℚ) + 4) / (((m : ℚ) + 7) * ((m : ℚ) + 6)) := by
-    field_simp
-    linear_combination z3
-  rw [f3, f2, f1, f0, e4, e3, e2, e1]
   have p1 : (2 : ℚ) ^ (2 * (m + 1) + 3) = 4 * 2 ^ (2 * m + 3) := by ring
   have p2 : (2 : ℚ) ^ (2 * (m + 1 + 1) + 3) = 16 * 2 ^ (2 * m + 3) := by ring
   have p3 : (2 : ℚ) ^ (2 * (m + 1 + 1 + 1) + 3) = 64 * 2 ^ (2 * m + 3) := by ring

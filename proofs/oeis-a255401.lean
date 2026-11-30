@@ -24,10 +24,8 @@ theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a255401.main) := by
       (by norm_num : Nat.Prime 3).divisors, (by norm_num : Nat.Prime 13).divisors,
       (by norm_num : Nat.Prime 241).divisors, (by norm_num : Nat.Prime 4194559).divisors]
     decide
-  have hp : HasDivisorDigitProperty 39424660041 := by
+  have : 16 ≤ 8 := h.2.2 ⟨39424660041, by
     unfold HasDivisorDigitProperty
     rw [hd]
-    exact ⟨by decide, by decide⟩
-  have hc : (Nat.divisors 39424660041).card = 16 := by rw [hd]; decide
-  have := h.2.2 ⟨39424660041, hp, hc⟩
+    decide⟩
   omega

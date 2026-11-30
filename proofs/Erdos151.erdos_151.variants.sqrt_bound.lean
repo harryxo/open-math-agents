@@ -21,7 +21,7 @@ theorem OMA.solution : type_of% @Erdos151.erdos_151.variants.sqrt_bound := by
     have ⟨s, hs⟩ := G.maximumIndepSet_exists
     have hc : univ ⊆ s.biUnion fun v => insert v (G.neighborFinset v) := fun w _ => by
       by_contra hw
-      simp only [mem_biUnion, mem_insert, mem_neighborFinset, not_exists, not_and, not_or] at hw
+      simp at hw
       exact (hw w ((hs.isMaximalIndepSet s).2 (Set.Pairwise.insert hs.isIndepSet fun v hv _ =>
         ⟨fun h' => (hw v hv).2 h'.symm, (hw v hv).2⟩) (Set.subset_insert w _) (Set.mem_insert w _))).1 rfl
     have : n ≤ #s * n.sqrt := by

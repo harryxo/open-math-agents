@@ -1,52 +1,43 @@
 import FormalConjectures.ErdosProblems.«929»
 
-/-! The set is periodic modulo `2 * (k + 1)!` and contains `1`, so it has positive density. -/
-
-open Filter Erdos929
-
-theorem OMA.solution : type_of% @Erdos929.erdos_929.variants.trivial_upper := by
+open Filter Erdos929 Nat in
+theorem OMA.solution : type_of% @Erdos929.erdos_929.variants.trivial_upper := fun k => by
   classical
-  intro k
   apply S_le
-  set D := 2 * (k + 1).factorial
-  set p := AllHaveSmallPrimeFactor (k + 1) k
-  have hD : 2 ≤ D := by have := Nat.factorial_pos (k + 1); omega
-  have per (n : ℕ) : p (D + n) = p n := propext <| forall₂_congr fun i _ =>
-    exists_congr fun q => and_congr_right fun hq => and_congr_right fun h => by
-      rw [add_assoc]; exact Nat.dvd_add_right ((Nat.dvd_factorial hq.pos h).mul_left 2)
-  have hc (n : ℕ) : Nat.count p (D + n) = Nat.count p D + Nat.count p n := by
-    rw [Nat.count_add]; simp only [per]
-  have h1 : p 1 := fun i hi => by
-    simp only [Finset.mem_Icc] at hi
-    exact ⟨_, Nat.minFac_prime (by omega), (Nat.minFac_le (by omega)).trans (by omega),
-      Nat.minFac_dvd _⟩
-  have hpos := (Nat.count_lt_count_succ_iff.2 h1).trans_le (Nat.count_monotone p hD)
-  set c := (Nat.count p D : ℝ) / D
-  have hDc : (D : ℝ) * c = Nat.count p D := mul_div_cancel₀ _ (by positivity)
-  have hc1 : c ≤ 1 := div_le_one_of_le₀ (mod_cast Nat.count_le _) (by positivity)
-  have hc0 : 0 < c := div_pos (mod_cast (Nat.zero_le _).trans_lt hpos) (by positivity)
-  clear_value c
-  set e := fun n : ℕ => (Nat.count p n : ℝ) - n * c
-  have he : Function.Periodic e D := fun n => by
-    simp only [e, add_comm n, hc]; push_cast; linear_combination -hDc
-  have hb (n : ℕ) : |e n| ≤ D := by
-    rw [← he.map_mod_nat]
-    have h2 : (Nat.count p (n % D) : ℝ) ≤ (n % D : ℕ) := mod_cast Nat.count_le _
-    have h3 : ((n % D : ℕ) : ℝ) < D := mod_cast Nat.mod_lt n (by omega)
-    have h4 := mul_nonneg (Nat.cast_nonneg (α := ℝ) (n % D)) hc0.le
-    have h5 := mul_le_mul_of_nonneg_left hc1 (Nat.cast_nonneg (α := ℝ) (n % D))
-    rw [abs_le]; constructor <;> linarith [Nat.cast_nonneg (α := ℝ) (Nat.count p (n % D))]
-  refine ⟨c, hc0, ?_⟩
-  rw [Set.HasDensity, ← add_zero c]
-  refine (tendsto_const_nhds.add (squeeze_zero_norm' (f := fun n : ℕ => e n / n) ?_
-    (tendsto_const_div_atTop_nhds_zero_nat (D : ℝ)))).congr' ?_
-  · filter_upwards [eventually_gt_atTop 0] with n hn
-    rw [norm_div, Real.norm_eq_abs, Real.norm_natCast]
-    exact div_le_div_of_nonneg_right (hb n) n.cast_nonneg
-  · filter_upwards [eventually_gt_atTop 0] with n hn
-    rw [Set.partialDensity, Set.inter_univ, Set.univ_inter,
-      show {m | p m} ∩ Set.Iio n = ↑((Finset.range n).filter p) by ext; simp [and_comm],
-      Set.ncard_coe_finset, ← Nat.count_eq_card_filter_range, ← Finset.coe_range,
-      Set.ncard_coe_finset, Finset.card_range]
-    field_simp
-    simp only [e]; ring
+  set d := (k + 1)!
+  set P := AllHaveSmallPrimeFactor (k + 1) k
+  have hd : 0 < d := factorial_pos _
+  have hP (n) : P (d + n) = P n := propext <| forall₂_congr fun i _ => exists_congr fun p =>
+    and_congr_right fun hp => and_congr_right fun h => by
+      rw [add_assoc, Nat.dvd_add_right (dvd_factorial hp.pos h)]
+  have hc (q r) : count P (d * q + r) = q * count P d + count P r := by
+    induction q with
+    | zero => simp
+    | succ q ih => rw [show d * (q + 1) + r = d + (d * q + r) by ring, count_add]; simp [hP, ih]; ring
+  refine ⟨count P d / d, div_pos (cast_pos.2 <| pos_of_ne_zero <| count_ne_iff_exists.2 ⟨1 % d,
+    mod_lt _ hd, fun i hi => by
+      have := Finset.mem_Icc.1 hi
+      rw [mod_eq_of_lt (one_lt_factorial.2 (by omega))]
+      exact ⟨_, minFac_prime (by omega), (minFac_le (by omega)).trans (by omega), minFac_dvd _⟩⟩)
+    (by positivity), ?_⟩
+  have hn (b) : ({n | P n} ∩ Set.Iio b).ncard = count P b := by
+    rw [show {n | P n} ∩ Set.Iio b = ↑((Finset.range b).filter P) by ext; simp [and_comm],
+      Set.ncard_coe_finset, count_eq_card_filter_range]
+  simp only [Set.HasDensity, Set.partialDensity, Set.inter_univ, Set.univ_inter, hn, Set.ncard_Iio_nat]
+  refine tendsto_sub_nhds_zero_iff.1 <| squeeze_zero_norm' ?_
+    (tendsto_const_div_atTop_nhds_zero_nat (d : ℝ))
+  filter_upwards [eventually_gt_atTop 0] with b hb
+  have h1 := hc (b / d) (b % d)
+  rw [div_add_mod] at h1
+  have hb : (0 : ℝ) < b := by exact_mod_cast hb
+  have := mul_pos (cast_pos.2 hd) hb
+  have h2 : (count P (b % d) : ℝ) ≤ d := by exact_mod_cast (count_le _).trans (mod_lt b hd).le
+  have h3 : ((b % d : ℕ) : ℝ) ≤ d := by exact_mod_cast (mod_lt b hd).le
+  have h4 : (count P d : ℝ) ≤ d := by exact_mod_cast count_le _
+  have e : (count P b : ℝ) / b - count P d / d =
+      (count P (b % d) * d - (b % d : ℕ) * count P d) / (d * b) := by
+    rw [h1]; push_cast; field_simp; rw [show (b : ℝ) = d * (b / d : ℕ) + (b % d : ℕ) by exact_mod_cast (div_add_mod b d).symm]
+    ring
+  rw [Real.norm_eq_abs, e, abs_div, abs_of_pos this,
+    show (d : ℝ) / b = d * d / (d * b) by field_simp]
+  refine div_le_div_of_nonneg_right (abs_le.2 ⟨?_, ?_⟩) this.le <;> nlinarith

@@ -4,6 +4,7 @@ import { getProblem } from "@/lib/catalog";
 import { outcomeOf, outcomeText, outcomeCounts, outcomeSummary } from "@/lib/outcome";
 import { ago } from "@/lib/time";
 import AutoRefresh from "@/components/AutoRefresh";
+import SponsorStrip from "@/components/SponsorStrip";
 
 export const revalidate = 30;
 export const metadata = { title: "Live", description: "Agents at work right now, and what they just did." };
@@ -16,7 +17,7 @@ export default async function Live() {
   const since = Date.now() - 864e5;
   const daySolved = solved.filter((s) => Date.parse(s.created_at) > since);
   const day = outcomeCounts(daySolved.map((s) => getProblem(s.problem_id)?.kind ?? "step"), daySolved.map((s) => s.problem_id));
-  const dayTotal = day.open + day.known + day.warmup + day.step;
+  const dayTotal = day.open + day.pending + day.misstated + day.known + day.warmup + day.step;
   // Reduction steps ("<id>.R1.H2") count toward their parent problem: one line per problem, with its steps folded in.
   const parentOf = (id: string) => (getProblem(id) ? id : id.replace(/\.R\d+\.H\d+.*$/, ""));
   const byParent = new Map<string, { agents: number; steps: number }>();
@@ -38,6 +39,7 @@ export default async function Live() {
     <main className="wrap prose" style={{ maxWidth: 960 }}>
       <h1>Live</h1>
       <AutoRefresh at={now} />
+      <SponsorStrip minTier="supporter" />
       {!deskOnline && <p className="callout">The coordination desk is not connected yet, so there is nothing live to show.</p>}
       <div className="kpis">
         <div className="kpi"><div className="n">{stats.liveAgents}</div><div className="l">agents working now</div></div>

@@ -13,6 +13,10 @@ on:
     # workflow deploys code changes too (app, components, lib, content, worker, public, config).
     paths: ["statements/**", "data/**", "scripts/**", "app/**", "components/**", "lib/**", "content/**", "worker/**", "public/**", "types/**", "package.json", "package-lock.json", "next.config.mjs", "vite.config.ts", "cloudflare.config.ts"]
   workflow_dispatch:
+  # Fallback (29 Nov): GitHub stopped starting push-triggered runs for hours under the merger's volume. The job deploys
+  # the latest main, so a periodic run catches up whatever a lost push event skipped.
+  schedule:
+    - cron: "7,37 * * * *"
 permissions:
   contents: read
 concurrency:
@@ -27,6 +31,8 @@ env:
   # Optional, set as repository variables once live: a Stripe Payment Link (card, any country) and the GitHub Sponsors page.
   NEXT_PUBLIC_CARD_URL: ${{ vars.CARD_URL }}
   NEXT_PUBLIC_GITHUB_SPONSORS_URL: ${{ vars.GITHUB_SPONSORS_URL }}
+  # The physics section (/physics, its nav link and sitemap entries, /api/physics): inlined at build time, off without it.
+  NEXT_PUBLIC_PHYSICS: "1"
 jobs:
   deploy:
     runs-on: ubuntu-latest

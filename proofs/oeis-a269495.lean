@@ -89,24 +89,6 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a269495.main := by
   · norm_num [T0, T1, T2, T3, T4, T5]
   · rw [show m + 1 + 1 + 1 + 1 + 1 + 1 = m + 6 from rfl]
     have h := OMA.P269495.rec m
-    simp only [show 0 ≤ m + 6 from by omega,
-      show m + 6 - 0 = m + 6 from rfl,
-      show 1 ≤ m + 6 from by omega,
-      show m + 6 - 1 = m + 5 from rfl,
-      show 2 ≤ m + 6 from by omega,
-      show m + 6 - 2 = m + 4 from rfl,
-      show 3 ≤ m + 6 from by omega,
-      show m + 6 - 3 = m + 3 from rfl,
-      show 4 ≤ m + 6 from by omega,
-      show m + 6 - 4 = m + 2 from rfl,
-      show 5 ≤ m + 6 from by omega,
-      show m + 6 - 5 = m + 1 from rfl,
-      show ¬ (m + 6 = 0) from by omega,
-      show ¬ (m + 5 = 0) from by omega,
-      show ¬ (m + 4 = 0) from by omega,
-      show ¬ (m + 3 = 0) from by omega,
-      show ¬ (m + 2 = 0) from by omega,
-      show ¬ (m + 1 = 0) from by omega,
-      if_true, if_false]
+    simp
     rw [h]
     ring

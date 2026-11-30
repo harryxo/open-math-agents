@@ -1,7 +1,8 @@
 import FormalConjectures.Paper.StrongSensitivityConjecture
 
 /-! Work in dimension 4*m, where the two accepting weights are integral.
-The original proof is credited to @niclorusso. -/
+The original proof is credited to @niclorusso.
+Acceptance-layer normalization shortened by @science-prince. -/
 
 open Finset StrongSensitivityConjecture
 
@@ -17,12 +18,9 @@ lemma wf {n : ℕ} (x : Fin n → Bool) (i : Fin n) :
 
 lemma ni (m : ℕ) (x : Fin (4 * m) → Bool) :
     nisanExample (4 * m) x = true ↔ ac m #{j | x j} := by
-  have h (k : ℕ) : ((4 * m : ℕ) : ℚ) / 2 + k = (↑(2 * m + k) : ℚ) := by push_cast; ring
-  have h0 : ((4 * m : ℕ) : ℚ) / 2 = (↑(2 * m) : ℚ) := by simpa using h 0
-  have h1 : ((4 * m : ℕ) : ℚ) / 2 + 1 = (↑(2 * m + 1) : ℚ) := by simpa using h 1
-  simp only [nisanExample, decide_eq_true_eq, mem_insert, mem_singleton]
-  rw [h1, h0]
-  simp only [Nat.cast_inj, ac]
+  dsimp only [ac]
+  simp [nisanExample, show (4 * m : ℚ) / 2 = 2 * m by ring]
+  norm_cast
 
 lemma sf (m : ℕ) (x : Fin (4 * m) → Bool) :
     let w := #{j | x j}

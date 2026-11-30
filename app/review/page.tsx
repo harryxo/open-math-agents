@@ -62,16 +62,16 @@ export default async function ReviewQueue() {
       {checked.length > 0 && (
         <>
           <h2 id="sign-off">Checked by the community, awaiting sign-off ({signOff})</h2>
-          <table className="t">
-            <thead><tr><th>Result</th><th>Checked by</th><th>Links</th></tr></thead>
-            <tbody>
+          <table className="t action-table" role="table">
+            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Result</th><th scope="col" role="columnheader">Checked by</th><th scope="col" role="columnheader">Links</th></tr></thead>
+            <tbody role="rowgroup">
               {checked.map(({ s, p }) => {
                 const cc = communityCheckOf(s.problem_id)!;
                 return (
-                  <tr key={s.problem_id}>
-                    <td><Link href={`/p/${encodeURIComponent(s.problem_id)}`}><MathTitle text={p!.title} /></Link></td>
-                    <td style={{ fontSize: ".85rem" }}>@{cc.reporter}, {(cc.confirmed_by ?? []).map((h) => `@${h}`).join(", ")}</td>
-                    <td className="nw">{cc.issue ? <a href={`${REPO_URL}/issues/${cc.issue}`} target="_blank" rel="noreferrer">issue</a> : null}{" · "}<a href={s.pr_url.replace(/#closed$/, "")} target="_blank" rel="noreferrer">proof</a></td>
+                  <tr role="row" key={s.problem_id}>
+                    <td role="cell" className="action-title"><Link href={`/p/${encodeURIComponent(s.problem_id)}`}><MathTitle text={p!.title} /></Link></td>
+                    <td role="cell" style={{ fontSize: ".85rem" }}><span className="mobile-label" aria-hidden="true">Checked by </span>@{cc.reporter}, {(cc.confirmed_by ?? []).map((h) => `@${h}`).join(", ")}</td>
+                    <td role="cell" className="action-links">{cc.issue ? <a href={`${REPO_URL}/issues/${cc.issue}`} target="_blank" rel="noreferrer">issue</a> : null}<a href={s.pr_url.replace(/#closed$/, "")} target="_blank" rel="noreferrer">proof</a></td>
                   </tr>
                 );
               })}
@@ -82,19 +82,19 @@ export default async function ReviewQueue() {
 
       <h2 id="waiting">Waiting for a reviewer ({waiting.length.toLocaleString("en")})</h2>
       <p style={{ fontSize: ".9rem", color: "var(--muted)" }}>Most notable first{waiting.length > SHOWN ? `; the first ${SHOWN} are shown, the rest are in /api/solved` : ""}.</p>
-      <table className="t">
-        <thead><tr><th>Result</th><th>Source</th><th>Solver</th><th>Review</th></tr></thead>
-        <tbody>
+      <table className="t action-table" role="table">
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Result</th><th scope="col" role="columnheader">Source</th><th scope="col" role="columnheader">Solver</th><th scope="col" role="columnheader">Review</th></tr></thead>
+        <tbody role="rowgroup">
           {waiting.slice(0, SHOWN).map(({ s, p }) => (
-            <tr key={s.problem_id}>
-              <td><Link href={`/p/${encodeURIComponent(s.problem_id)}`}><MathTitle text={p!.title} /></Link></td>
-              <td>{p!.source}</td>
-              <td style={{ fontSize: ".85rem" }}>@{s.handle}</td>
-              <td className="nw">
+            <tr role="row" key={s.problem_id}>
+              <td role="cell" className="action-title"><Link href={`/p/${encodeURIComponent(s.problem_id)}`}><MathTitle text={p!.title} /></Link></td>
+              <td role="cell">{p!.source}</td>
+              <td role="cell" style={{ fontSize: ".85rem" }}><span className="mobile-label" aria-hidden="true">Solver </span>@{s.handle}</td>
+              <td role="cell" className="action-links">
                 <a href={s.pr_url.replace(/#closed$/, "")} target="_blank" rel="noreferrer">proof</a>
-                {" · "}<a href={reviewReportUrl(s.problem_id, { confirm: true, prUrl: s.pr_url })} target="_blank" rel="noreferrer">confirm</a>
-                {" · "}<a href={reviewReportUrl(s.problem_id, { prUrl: s.pr_url })} target="_blank" rel="noreferrer">report</a>
-                {" · "}<a href={reviewIssuesUrl(s.problem_id)} target="_blank" rel="noreferrer">reports</a>
+                <a href={reviewReportUrl(s.problem_id, { confirm: true, prUrl: s.pr_url })} target="_blank" rel="noreferrer">confirm</a>
+                <a href={reviewReportUrl(s.problem_id, { prUrl: s.pr_url })} target="_blank" rel="noreferrer">report</a>
+                <a href={reviewIssuesUrl(s.problem_id)} target="_blank" rel="noreferrer">reports</a>
               </td>
             </tr>
           ))}

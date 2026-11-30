@@ -109,5 +109,37 @@
   "logo": "/sponsor-logos/wayfare.svg",
   "tier": "backer",
   "since": "2026-11-29"
+ },
+ {
+  "name": "BlockBot",
+  "url": "https://blockbot.live",
+  "logo": "/sponsor-logos/blockbot.svg",
+  "tier": "supporter",
+  "since": "2026-11-29",
+  "showName": true,
+  "x": "https://x.com/BtcBlockBot",
+  "message": "Bitcoin whale alerts, dormant coins and other unusual transactions from every block"
+ },
+ {
+  "name": "SkipCalls",
+  "url": "https://skipcalls.com/?utm_source=lefttosolve&utm_medium=sponsor",
+  "logo": "/sponsor-logos/skipcalls.svg",
+  "tier": "backer",
+  "since": "2026-11-29"
+ },
+ {
+  "name": "Hanan Beer / \u05d7\u05e0\u05df \u05d1\u05d0\u05e8",
+  "url": "https://x.hanan.beer/",
+  "logo": "/sponsor-logos/hanan-beer.svg",
+  "tier": "backer",
+  "since": "2026-11-29"
+ },
+ {
+  "name": "Left to Solve token community (unofficial, not affiliated)",
+  "url": "https://x.com/i/communities/1975298543653970402",
+  "logo": "/sponsor-logos/lts-token-community.png",
+  "tier": "backer",
+  "since": "2026-11-29",
+  "last": true
  }
 ]

@@ -7,40 +7,16 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a267708.main := by
   have hs : ∀ t : ℕ, ∀ x : ℤ, state t x = decide (-(t : ℤ) ≤ x ∧ x ≤ 0) := by
     intro t
     induction t with
-    | zero =>
-      intro x
-      simp only [state, Nat.cast_zero, neg_zero]
-      by_cases h : x = 0
-      · simp [h]
-      · rw [decide_eq_false h, decide_eq_false (by omega)]
+    | zero => exact fun x => decide_eq_decide.2 (by omega)
     | succ t ih =>
       intro x
       simp only [state, ih]
-      push_cast
-      rcases (by omega : x ≤ -(t : ℤ) - 2 ∨ x = -(t : ℤ) - 1 ∨ (-(t : ℤ) ≤ x ∧ x ≤ -1) ∨ x = 0 ∨
-          1 ≤ x) with h | h | h | h | h
-      · rw [decide_eq_false (by omega : ¬ (-(t : ℤ) ≤ x - 1 ∧ x - 1 ≤ 0)),
-          decide_eq_false (by omega : ¬ (-(t : ℤ) ≤ x ∧ x ≤ 0)),
-          decide_eq_false (by omega : ¬ (-(t : ℤ) ≤ x + 1 ∧ x + 1 ≤ 0)),
-          decide_eq_false (by omega : ¬ (-((t : ℤ) + 1) ≤ x ∧ x ≤ 0))]
-        rfl
-      · rw [decide_eq_false (by omega : ¬ (-(t : ℤ) ≤ x - 1 ∧ x - 1 ≤ 0)),
-          decide_eq_false (by omega : ¬ (-(t : ℤ) ≤ x ∧ x ≤ 0)),
-          decide_eq_true (by omega : (-(t : ℤ) ≤ x + 1 ∧ x + 1 ≤ 0)),
-          decide_eq_true (by omega : (-((t : ℤ) + 1) ≤ x ∧ x ≤ 0))]
-        rfl
-      · rw [decide_eq_true (by omega : (-(t : ℤ) ≤ x ∧ x ≤ 0)),
-          decide_eq_true (by omega : (-(t : ℤ) ≤ x + 1 ∧ x + 1 ≤ 0)),
-          decide_eq_true (by omega : (-((t : ℤ) + 1) ≤ x ∧ x ≤ 0))]
-        cases decide (-(t : ℤ) ≤ x - 1 ∧ x - 1 ≤ 0) <;> rfl
-      · rw [decide_eq_true (by omega : (-(t : ℤ) ≤ x ∧ x ≤ 0)),
-          decide_eq_false (by omega : ¬ (-(t : ℤ) ≤ x + 1 ∧ x + 1 ≤ 0)),
-          decide_eq_true (by omega : (-((t : ℤ) + 1) ≤ x ∧ x ≤ 0))]
-        cases decide (-(t : ℤ) ≤ x - 1 ∧ x - 1 ≤ 0) <;> rfl
-      · rw [decide_eq_false (by omega : ¬ (-(t : ℤ) ≤ x ∧ x ≤ 0)),
-          decide_eq_false (by omega : ¬ (-(t : ℤ) ≤ x + 1 ∧ x + 1 ≤ 0)),
-          decide_eq_false (by omega : ¬ (-((t : ℤ) + 1) ≤ x ∧ x ≤ 0))]
-        cases decide (-(t : ℤ) ≤ x - 1 ∧ x - 1 ≤ 0) <;> rfl
+      by_cases a : -(t : ℤ) ≤ x - 1 ∧ x - 1 ≤ 0 <;> by_cases b : -(t : ℤ) ≤ x ∧ x ≤ 0 <;>
+        by_cases c : -(t : ℤ) ≤ x + 1 ∧ x + 1 ≤ 0 <;>
+        (first | rw [decide_eq_true a] | rw [decide_eq_false a]) <;>
+        (first | rw [decide_eq_true b] | rw [decide_eq_false b]) <;>
+        (first | rw [decide_eq_true c] | rw [decide_eq_false c]) <;>
+        first | exact (decide_eq_true (by omega)).symm | exact (decide_eq_false (by omega)).symm
   intro n
   have h1 := Nat.sqrt_le' n
   have h2 := Nat.lt_succ_sqrt' n

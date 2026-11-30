@@ -111,7 +111,7 @@ theorem a160848 : type_of% @OMA.S_oeis_a160848.main := by
     intro n hn
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 22 := ⟨n - 22, by omega⟩
     have := rec0 m
-    simp only [show m + 22 - 2 = m + 20 by omega, show m + 22 - 5 = m + 17 by omega, show m + 22 - 6 = m + 16 by omega, show m + 22 - 7 = m + 15 by omega, show m + 22 - 8 = m + 14 by omega, show m + 22 - 9 = m + 13 by omega, show m + 22 - 11 = m + 11 by omega, show m + 22 - 12 = m + 10 by omega, show m + 22 - 13 = m + 9 by omega, show m + 22 - 14 = m + 8 by omega, show m + 22 - 15 = m + 7 by omega, show m + 22 - 18 = m + 4 by omega, show m + 22 - 20 = m + 2 by omega]
+    simp
     linarith
   refine ⟨?_, hrec⟩
   rw [denom_eq, numer_eq]

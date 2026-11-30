@@ -25,8 +25,11 @@ echo "$2" >> "$ROOT/api-calls"
 case "$2" in
   *'actions/artifacts?per_page='*) exit 0 ;;
   *'actions/runs/42') cat "$ROOT/run" ;;
+  *'actions/runs/43') cat "$ROOT/run43" ;;
   *'runs/42/artifacts?'*) cat "$ROOT/list" ;;
+  *'runs/43/artifacts?'*) cat "$ROOT/list43" ;;
   *'actions/artifacts/24/zip') cat "$ROOT/24.zip" ;;
+  *'actions/artifacts/25/zip') cat "$ROOT/25.zip" ;;
   *) exit 2 ;;
 esac
 """)
@@ -89,6 +92,26 @@ esac
                 refs.write(f"{merge}\trefs/pull/4/merge\n")
             self.assertEqual(poll(), row(4))
             self.assertEqual((root / "api-calls").read_text().count("artifacts/24/zip"), 1)
+
+            # Historical run 42 also contains a row for PR 9. The frozen
+            # checkpoint names 43, so only that run's bytes are eligible.
+            row9 = row(9).replace("runs/42", "runs/43")
+            with (root / "restored-queue.tsv").open("a") as restored:
+                restored.write(row9)
+            (root / "run43").write_text(json.dumps({**run, "id": 43}))
+            (root / "list43").write_text(json.dumps(dict(total_count=1, artifacts=[
+                {**artifact, "id": 25, "workflow_run": {"id": 43}}])))
+            with ZipFile(root / "25.zip", "w") as archive:
+                archive.writestr("verdicts.jsonl", json.dumps(dict(pr=9, head=head, t=when,
+                    verdict="rejected", reason="from run 43")) + "\n")
+            gate.write_text(f"42 {start+600}\n43 {start+600}\n43 {start+600}\n")
+            self.assertNotIn(row9, poll())
+            gate.write_text(f"42 {start+600}\n43 {start+600}\n")
+            self.assertIn(row9, poll())
+            self.assertEqual(json.loads((root / "batch" / f"b9-{head[:12]}" / "verdict.json").read_text())["reason"],
+                             "from run 43")
+            self.assertEqual((root / "api-calls").read_text().count("artifacts/25/zip"), 1)
+            self.assertFalse((root / "done" / f"pr.9.{head}").exists())
 
 
 if __name__ == "__main__":

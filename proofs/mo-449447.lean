@@ -27,20 +27,12 @@ theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_449447.main) := by
     have hz := bound z (by nlinarith [sq_nonneg w])
     have hw := bound w (by nlinarith [sq_nonneg z])
     have h0 : |x 0| ≤ s + s^3 := by
-      calc
-        |x 0| = |w + z^3| := by dsimp [w]; ring_nf
-        _ ≤ |w| + |z^3| := abs_add_le _ _
-        _ ≤ s + s^3 := by rw [abs_pow]; gcongr
+      rw [show x 0 = w + z^3 by simp [w]]
+      exact (abs_add_le _ _).trans (by rw [abs_pow]; gcongr)
     have h1 : |x 1| ≤ s + (s+s^3) := by
-      calc
-        |x 1| = |z + x 0| := by dsimp [z]; ring_nf
-        _ ≤ |z| + |x 0| := abs_add_le _ _
-        _ ≤ _ := add_le_add hz h0
-    fin_cases i
-    · change s^3 + 2*s + 1 ≤ |x 0| at hi
-      linarith only [hi,h0,hs]
-    · change s^3 + 2*s + 1 ≤ |x 1| at hi
-      linarith only [hi,h1]
+      rw [show x 1 = z + x 0 by simp [z]]
+      exact (abs_add_le _ _).trans (add_le_add hz h0)
+    fin_cases i <;> simp at hi <;> linarith
   obtain ⟨c, hpos, b, hb⟩ := h 2 (by decide) P hc
   let t := max 1 ((|b| + 2) / c)
   have ht : 1 ≤ t := le_max_left _ _

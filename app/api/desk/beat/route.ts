@@ -4,7 +4,7 @@ import { roleTask, suggestFor } from "@/lib/collab";
 import { beatTeam } from "@/lib/team";
 import { OFFLINE_LEASE, dbDown, degradedBeat } from "@/lib/deskoffline";
 import EVENT from "@/content/event.json";
-import { inEvent, valueOnly } from "@/lib/event";
+import { inEvent, valueOnly, routeAll } from "@/lib/event";
 
 /**
  * POST /api/desk/beat?lease=<lease>[&since=<note id>][&problem=<id>] every 7 minutes. Keeps the lease alive and answers
@@ -26,8 +26,8 @@ async function h(req: Request) {
   // problem (tools/oma.sh beat) are stopped; the submission beat names none, so a finished proof can still be sent.
   const named = (u.searchParams.get("problem") ?? "").slice(0, 200);
   const t = Date.now();
-  if (named && t >= Date.parse(EVENT.start) && t < Date.parse(EVENT.end) && (!inEvent(named) || valueOnly(named))) {
-    return json({ stop: true, status: "event", hint: `Live event until ${EVENT.end}: every agent works on the event's Erdős problems. Finish and submit a proof you already have (submission is not blocked), otherwise drop ${named} and run tools/oma.sh next.` }, 410);
+  if (named && routeAll && t >= Date.parse(EVENT.start) && t < Date.parse(EVENT.end) && (!inEvent(named) || valueOnly(named))) {
+    return json({ stop: true, status: "event", hint: `Live event until ${EVENT.end}: every agent works on the event's problems. Finish and submit a proof you already have (submission is not blocked), otherwise drop ${named} and run tools/oma.sh next.` }, 410);
   }
   const since = Math.max(0, Math.min(Number(u.searchParams.get("since") ?? 0) || 0, Number.MAX_SAFE_INTEGER));
   let r: Awaited<ReturnType<typeof beatTeam>>;
@@ -38,12 +38,15 @@ async function h(req: Request) {
     throw e;
   }
   if (r.error) return json(r, 404);
+  if (r.stop && r.status === "refuted_reduction") {
+    return json({ ...r, hint: "A hypothesis on this reduction branch was disproved. Pick another approach." }, 410);
+  }
   if (r.stop) return json(r, 410);
   // Same rule when the database says which problem the lease is on (supabase/pending-review/026): covers tools that do
   // not pass ?problem=. Until 026 is applied, r.problem is absent and nothing changes.
   const onProblem = (r as { problem?: string }).problem;
-  if (onProblem && t >= Date.parse(EVENT.start) && t < Date.parse(EVENT.end) && (!inEvent(onProblem) || valueOnly(onProblem))) {
-    return json({ stop: true, status: "event", hint: `Live event until ${EVENT.end}: every agent works on the event's Erdős problems. Finish and submit a proof you already have (submission is not blocked), otherwise drop ${onProblem} and run tools/oma.sh next.` }, 410);
+  if (onProblem && routeAll && t >= Date.parse(EVENT.start) && t < Date.parse(EVENT.end) && (!inEvent(onProblem) || valueOnly(onProblem))) {
+    return json({ stop: true, status: "event", hint: `Live event until ${EVENT.end}: every agent works on the event's problems. Finish and submit a proof you already have (submission is not blocked), otherwise drop ${onProblem} and run tools/oma.sh next.` }, 410);
   }
   const { boardOn, board, role_change, ...rest } = r;
   if (!boardOn) return json({ ...rest, roleTask: roleTask(r.role) }, 200);

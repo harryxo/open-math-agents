@@ -20,13 +20,10 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a378840.main := by
   -- step 1: `C = 1 + X C⁴ (1 + C)`
   have h1 : (C - (1 + X * C ^ 4 * (1 + C))) *
       (C ^ 2 + C * (1 + X * C ^ 4 * (1 + C)) + (1 + X * C ^ 4 * (1 + C)) ^ 2) = 0 := by
-    have h : C ^ 3 = (1 + X * C ^ 4 * (1 + C)) ^ 3 := hA.symm.trans hA'
-    linear_combination h
-  have h2 : C ^ 2 + C * (1 + X * C ^ 4 * (1 + C)) + (1 + X * C ^ 4 * (1 + C)) ^ 2 ≠ 0 := by
-    intro h
+    linear_combination hA.symm.trans hA'
+  have h2 : C ^ 2 + C * (1 + X * C ^ 4 * (1 + C)) + (1 + X * C ^ 4 * (1 + C)) ^ 2 ≠ 0 := fun h => by
     have h' := congrArg constantCoeff h
-    simp [hC] at h'
-    norm_num at h'
+    norm_num [hC] at h'
   have hCeq : C = 1 + X * C ^ 4 * (1 + C) :=
     sub_eq_zero.mp ((mul_eq_zero.mp h1).resolve_right h2)
   -- step 2: uniqueness of the solution of the functional equation
@@ -34,9 +31,7 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a378840.main := by
       B ^ 2 * C ^ 2 + B * C ^ 3 + C ^ 4)) = 0 := by
     linear_combination hB - hCeq
   have h4 : 1 - X * (B ^ 3 + B ^ 2 * C + B * C ^ 2 + C ^ 3 + B ^ 4 + B ^ 3 * C +
-      B ^ 2 * C ^ 2 + B * C ^ 3 + C ^ 4) ≠ 0 := by
-    intro h
-    have h' := congrArg constantCoeff h
-    simp at h'
+      B ^ 2 * C ^ 2 + B * C ^ 3 + C ^ 4) ≠ 0 := fun h => by
+    simpa using congrArg constantCoeff h
   have hBC : B = C := sub_eq_zero.mp ((mul_eq_zero.mp h3).resolve_right h4)
   rw [hBC, hA]

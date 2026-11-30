@@ -4,6 +4,8 @@ import Mathlib.Tactic.Ring
 import Mathlib.Tactic.SplitIfs
 import Mathlib.Algebra.Ring.Commute
 
+-- Original Lean proof by @ivillar.
+
 open OMA.S_oeis_a067016 PowerSeries
 
 private def c (n : ℕ) : ℕ :=
@@ -18,10 +20,10 @@ private theorem e (n : ℕ) : a n = c n := by
       rw [a]
       refine le_antisymm (Finset.sup_le fun i _ => ?_) (le_trans ?_ (Finset.le_sup
         (f := fun i : Fin (k + 4) => a i + a (k + 3 - i)) (Finset.mem_univ ⟨(k + 3) % 2, by omega⟩)))
-      · have := i.isLt
-        rw [ih _ (by omega), ih _ (by omega)]; unfold c; split_ifs <;> (try contradiction) <;> omega
-      · simp only
-        rw [ih _ (by omega), ih _ (by omega)]; unfold c; split_ifs <;> (try contradiction) <;> omega
+      all_goals
+        first | have := i.isLt | simp only
+        rw [ih _ (by omega), ih _ (by omega)]
+        simp (disch := omega) [c] <;> split_ifs <;> omega
 
 theorem OMA.solution : type_of% @OMA.S_oeis_a067016.main := by
   refine ⟨fun n hn => ?_, ?_⟩

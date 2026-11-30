@@ -5,10 +5,11 @@ import FormalConjectures.ErdosProblems.«1129»
 open Erdos1129
 
 theorem OMA.solution : type_of% @Erdos1129.erdos_1129.variants.three_nodes := by
+  let l₀ (x : Fin 3 → ℝ) (t : ℝ) := (t - x 1) * (t - x 2) / ((x 0 - x 1) * (x 0 - x 2))
+  let l₁ (x : Fin 3 → ℝ) (t : ℝ) := (t - x 0) * (t - x 2) / ((x 1 - x 0) * (x 1 - x 2))
+  let l₂ (x : Fin 3 → ℝ) (t : ℝ) := (t - x 0) * (t - x 1) / ((x 2 - x 0) * (x 2 - x 1))
   have h3 (x : Fin 3 → ℝ) (t : ℝ) : lebesgueFunction x t =
-      |(t - x 1) * (t - x 2) / ((x 0 - x 1) * (x 0 - x 2))| +
-      |(t - x 0) * (t - x 2) / ((x 1 - x 0) * (x 1 - x 2))| +
-      |(t - x 0) * (t - x 1) / ((x 2 - x 0) * (x 2 - x 1))| := by
+      |l₀ x t| + |l₁ x t| + |l₂ x t| := by
     rw [lebesgueFunction_eq, Fin.sum_univ_three,
       show (Finset.univ : Finset (Fin 3)).erase 0 = {1, 2} by decide,
       show (Finset.univ : Finset (Fin 3)).erase 1 = {0, 2} by decide,
@@ -16,7 +17,7 @@ theorem OMA.solution : type_of% @Erdos1129.erdos_1129.variants.three_nodes := by
       Finset.prod_pair (by decide : (1 : Fin 3) ≠ 2),
       Finset.prod_pair (by decide : (0 : Fin 3) ≠ 2),
       Finset.prod_pair (by decide : (0 : Fin 3) ≠ 1)]
-    simp only [div_mul_div_comm]
+    simp only [l₀, l₁, l₂, div_mul_div_comm]
   have hleI (x : Fin 3 → ℝ) {t : ℝ} (ht : t ∈ Set.Icc (-1 : ℝ) 1) :
       lebesgueFunction x t ≤ lebesgueConstant x :=
     le_csSup (isCompact_Icc.image (by unfold lebesgueFunction; fun_prop)).bddAbove ⟨t, ht, rfl⟩
@@ -25,31 +26,30 @@ theorem OMA.solution : type_of% @Erdos1129.erdos_1129.variants.three_nodes := by
       1 + (x 2 - x 1) ^ 2 / (2 * ((x 2 - x 1) + (x 1 - x 0)) * (x 1 - x 0)) ≤ lebesgueConstant x := by
     have hab : x 0 < x 1 := hx.1 (by decide)
     have hbc : x 1 < x 2 := hx.1 (by decide)
-    have hac := hab.trans hbc
     have d (a b : ℝ) (h : a < b) : a - b ≠ 0 ∧ b - a ≠ 0 := ⟨sub_ne_zero.2 h.ne, sub_ne_zero.2 h.ne'⟩
-    obtain ⟨_, _⟩ := d _ _ hab; obtain ⟨_, _⟩ := d _ _ hbc; obtain ⟨_, _⟩ := d _ _ hac
+    obtain ⟨_, _⟩ := d _ _ hab; obtain ⟨_, _⟩ := d _ _ hbc; obtain ⟨_, _⟩ := d _ _ (hab.trans hbc)
     have hne : x 1 - x 0 + (x 2 - x 1) ≠ 0 := by linarith
     have hne' : x 2 - x 1 + (x 1 - x 0) ≠ 0 := by linarith
     refine ⟨le_trans ?_ (hleI x (t := (x 0 + x 1) / 2) ⟨by linarith [(hx.2 0).1, (hx.2 1).1], by linarith [(hx.2 0).2, (hx.2 1).2]⟩),
             le_trans ?_ (hleI x (t := (x 1 + x 2) / 2) ⟨by linarith [(hx.2 1).1, (hx.2 2).1], by linarith [(hx.2 1).2, (hx.2 2).2]⟩)⟩
     · rw [h3]; set t := (x 0 + x 1) / 2
       have hEq : 1 + (x 1 - x 0) ^ 2 / (2 * (x 1 - x 0 + (x 2 - x 1)) * (x 2 - x 1)) =
-          (t - x 1) * (t - x 2) / ((x 0 - x 1) * (x 0 - x 2)) +
-          (t - x 0) * (t - x 2) / ((x 1 - x 0) * (x 1 - x 2)) -
-          (t - x 0) * (t - x 1) / ((x 2 - x 0) * (x 2 - x 1)) := by
-        dsimp [t]; field_simp; ring
-      linarith [le_abs_self ((t - x 1) * (t - x 2) / ((x 0 - x 1) * (x 0 - x 2))),
-        le_abs_self ((t - x 0) * (t - x 2) / ((x 1 - x 0) * (x 1 - x 2))),
-        neg_le_abs ((t - x 0) * (t - x 1) / ((x 2 - x 0) * (x 2 - x 1)))]
+          l₀ x t +
+          l₁ x t -
+          l₂ x t := by
+        dsimp [t, l₀, l₁, l₂]; field_simp; ring
+      linarith [le_abs_self (l₀ x t),
+        le_abs_self (l₁ x t),
+        neg_le_abs (l₂ x t)]
     · rw [h3]; set t := (x 1 + x 2) / 2
       have hEq : 1 + (x 2 - x 1) ^ 2 / (2 * (x 2 - x 1 + (x 1 - x 0)) * (x 1 - x 0)) =
-          -((t - x 1) * (t - x 2) / ((x 0 - x 1) * (x 0 - x 2))) +
-          (t - x 0) * (t - x 2) / ((x 1 - x 0) * (x 1 - x 2)) +
-          (t - x 0) * (t - x 1) / ((x 2 - x 0) * (x 2 - x 1)) := by
-        dsimp [t]; field_simp; ring
-      linarith [neg_le_abs ((t - x 1) * (t - x 2) / ((x 0 - x 1) * (x 0 - x 2))),
-        le_abs_self ((t - x 0) * (t - x 2) / ((x 1 - x 0) * (x 1 - x 2))),
-        le_abs_self ((t - x 0) * (t - x 1) / ((x 2 - x 0) * (x 2 - x 1)))]
+          -l₀ x t +
+          l₁ x t +
+          l₂ x t := by
+        dsimp [t, l₀, l₁, l₂]; field_simp; ring
+      linarith [neg_le_abs (l₀ x t),
+        le_abs_self (l₁ x t),
+        le_abs_self (l₂ x t)]
   have hk (u v : ℝ) (hu : 0 < u) (hv : 0 < v) :
       (1 + u ^ 2 / (2 * (u + v) * v) ≤ 5 / 4 ↔ u ≤ v) ∧ (5 / 4 ≤ 1 + u ^ 2 / (2 * (u + v) * v) ↔ v ≤ u) := by
     have e : 1 + u ^ 2 / (2 * (u + v) * v) - 5 / 4 = (u - v) * (2 * u + v) / (4 * (u + v) * v) := by
@@ -59,7 +59,7 @@ theorem OMA.solution : type_of% @Erdos1129.erdos_1129.variants.three_nodes := by
     · rw [← sub_nonneg, e, le_div_iff₀ (by positivity)]; constructor <;> intro h <;> nlinarith
   have hcf (t : ℝ) : lebesgueFunction (![(-1 : ℝ), 0, 1] : Fin 3 → ℝ) t =
       |t * (t - 1) / 2| + |1 - t ^ 2| + |t * (t + 1) / 2| := by
-    rw [h3]; simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    rw [h3]; simp only [l₀, l₁, l₂, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     congr 1; · congr 1 <;> congr 1 <;> ring
     · congr 1; ring
   have hcc : lebesgueConstant (![(-1 : ℝ), 0, 1] : Fin 3 → ℝ) = 5 / 4 := by

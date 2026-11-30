@@ -14,11 +14,7 @@ import Mathlib
 open Finset Polynomial OMA.S_oeis_a039692
 
 private lemma stirlingFirst_zero_right_mul_a039692 (j : ℕ) : Nat.stirlingFirst j 0 * j = 0 := by
-  cases j with
-  | zero => rfl
-  | succ j =>
-    have h : Nat.stirlingFirst (j + 1) 0 = 0 := rfl
-    rw [h, zero_mul]
+  cases j <;> simp [Nat.stirlingFirst]
 
 private lemma coeff_ascPochhammer_a039692 :
     ∀ j k : ℕ, (ascPochhammer ℕ j).coeff k = Nat.stirlingFirst j k := by
@@ -27,9 +23,7 @@ private lemma coeff_ascPochhammer_a039692 :
   | zero =>
     intro k
     rw [ascPochhammer_zero, coeff_one]
-    cases k with
-    | zero => rfl
-    | succ k => rfl
+    cases k <;> rfl
   | succ j ih =>
     intro k
     rw [ascPochhammer_succ_right, mul_add, coeff_add, coeff_mul_natCast]
@@ -43,18 +37,14 @@ private lemma coeff_ascPochhammer_a039692 :
 
 private lemma sum_stirlingFirst_a039692 (n k : ℕ) (hk : k ≤ n) :
     ∑ m ∈ range (n + 1), Nat.stirlingFirst k m = k.factorial := by
-  have h1 : (ascPochhammer ℕ k).eval 1 = k.factorial := by
-    have h := ascPochhammer_eval_one ℕ k
-    simpa using h
+  have h1 : (ascPochhammer ℕ k).eval 1 = k.factorial := by simpa using ascPochhammer_eval_one ℕ k
   have hdeg : (ascPochhammer ℕ k).natDegree < n + 1 := by
     rw [ascPochhammer_natDegree]
     omega
   have h2 := eval_eq_sum_range' hdeg (1 : ℕ)
   rw [h1] at h2
   rw [h2]
-  apply sum_congr rfl
-  intro m _
-  rw [coeff_ascPochhammer_a039692, one_pow, mul_one]
+  exact sum_congr rfl fun m _ => by rw [coeff_ascPochhammer_a039692, one_pow, mul_one]
 
 theorem OMA.solution : type_of% @OMA.S_oeis_a039692.main := by
   intro n _
@@ -66,12 +56,8 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a039692.main := by
       ∑ m ∈ range (n + 1), (Nat.stirlingFirst k m : ℚ) * (k.choose (n - k) : ℚ) / k.factorial
         = (k.choose (n - k) : ℚ) := by
     intro k hk
-    rw [mem_range] at hk
-    rw [← sum_div, ← sum_mul]
-    have hS : ∑ m ∈ range (n + 1), (Nat.stirlingFirst k m : ℚ) = (k.factorial : ℚ) := by
-      exact_mod_cast sum_stirlingFirst_a039692 n k (by omega)
-    rw [hS]
-    have hf : (k.factorial : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero k)
+    rw [← sum_div, ← sum_mul, (by exact_mod_cast sum_stirlingFirst_a039692 n k (by simp at hk; omega) :
+      ∑ m ∈ range (n + 1), (Nat.stirlingFirst k m : ℚ) = k.factorial)]
     field_simp
   rw [sum_congr rfl hk, Nat.fib_succ_eq_sum_choose, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk]
   push_cast

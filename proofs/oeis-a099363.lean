@@ -68,11 +68,7 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a099363.main := by
   have q1 := hrec (m + 1)
   have q2 := hrec (m + 2)
   have q3 := hrec (m + 3)
-  simp only [show m + 1 + 3 = m + 4 by ring, show m + 1 + 2 = m + 3 by ring,
-    show m + 2 + 3 = m + 5 by ring, show m + 2 + 2 = m + 4 by ring,
-    show m + 3 + 3 = m + 6 by ring, show m + 3 + 2 = m + 5 by ring,
-    show m + 1 + 1 = m + 2 by ring, show m + 2 + 1 = m + 3 by ring,
-    show m + 3 + 1 = m + 4 by ring] at r1 r2 r3 q1 q2 q3
+  simp at r1 r2 r3 q1 q2 q3
   push_cast at q1 q2 q3 ⊢
   linear_combination ((m : ℚ) + 6) / 2 * r3 - ((m : ℚ) + 4) / 2 * r2 - 4 * ((m : ℚ) + 3) / 2 * r1
     + 4 * ((m : ℚ) + 1) / 2 * r0 + (1 / 2 : ℚ) * q3 - q2 + (1 / 2 : ℚ) * q1

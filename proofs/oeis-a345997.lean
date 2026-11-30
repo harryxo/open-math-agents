@@ -23,31 +23,20 @@ theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a345997.main) := by
     · norm_num
     · norm_num
     · norm_num
-    · have h125 : 60 < 5 ^ (e + 3) :=
-        calc 60 < 5 ^ 3 := by norm_num
-          _ ≤ 5 ^ (e + 3) := Nat.pow_le_pow_right (by norm_num) (by omega)
-      rw [Nat.div_eq_of_lt h125]
+    · rw [Nat.div_eq_of_lt ((by norm_num : 60 < 5 ^ 3).trans_le (Nat.pow_le_pow_right (by norm_num) (by omega)))]
       norm_num
   have hg : gpf 60 = 5 := by
     unfold gpf
     apply le_antisymm
     · apply Finset.sup_le
       intro p hp
-      rw [Nat.mem_primeFactors] at hp
-      obtain ⟨hpp, hpd, -⟩ := hp
+      obtain ⟨hpp, hpd, -⟩ := Nat.mem_primeFactors.1 hp
       have hp60 : p ≤ 60 := Nat.le_of_dvd (by norm_num) hpd
       interval_cases p <;> (revert hpp hpd; norm_num)
-    · have h5 : (5 : ℕ) ∈ (60 : ℕ).primeFactors := by
-        rw [Nat.mem_primeFactors]; norm_num
-      exact Finset.le_sup (f := id) h5
+    · exact Finset.le_sup (f := id) (Nat.mem_primeFactors.2 (by norm_num) : 5 ∈ (60 : ℕ).primeFactors)
   have ha : a051119 60 = 60 / 5 ^ (Nat.factorization 60 5) := by
     unfold a051119
     rw [hg]
   have k := key (Nat.factorization 60 5)
-  rcases h 60 (by norm_num) with h1 | h1
-  · rw [hm, ha] at h1
-    norm_num at h1
-    exact k.1 h1.symm
-  · rw [hm, ha] at h1
-    norm_num at h1
-    exact k.2 h1.symm
+  rcases h 60 (by norm_num) with h1 | h1 <;> rw [hm, ha] at h1 <;> norm_num at h1 <;>
+    [exact k.1 h1.symm; exact k.2 h1.symm]

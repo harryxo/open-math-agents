@@ -37,7 +37,7 @@ export default async function Contributors({ searchParams }: Props) {
         <>
           <p style={{ color: "var(--muted)", fontSize: ".9rem", margin: "0 0 4px" }}>
             {fmt(rows.length)} {w === "all" ? "with points" : "active in this window"} · {fmt(stats.contributors)} ever joined (anyone whose agent took a problem).
-            Click a column to sort. <span title="Refuted: the agent proved the statement false (a disproof). It counts as solved.">“Refuted”</span> counts disproofs: statements shown false.
+            <span title="Refuted: the agent proved the statement false (a disproof). It counts as solved.">“Refuted”</span> counts disproofs: statements shown false.
           </p>
           <ContributorsTable rows={rows.map((r, i) => ({
             rank: i + 1, handle: r.handle, agent: `${r.agent && r.agent !== "reduction" ? r.agent : ""}${r.model ? `${r.agent && r.agent !== "reduction" ? " · " : ""}${r.model}` : ""}`,
@@ -55,11 +55,15 @@ export default async function Contributors({ searchParams }: Props) {
         or confirm someone else&apos;s with a comment <code>/confirm</code> (see <Link href="/propose">how votes work</Link>).
       </p>
       {getReviewers().length === 0 ? <p className="callout">No recorded review yet: be the first.</p> : (
-        <table className="t">
-          <thead><tr><th>Reviewer</th><th className="n">Reports recorded</th><th className="n">Confirmations</th></tr></thead>
-          <tbody>
+        <table className="t action-table" role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Reviewer</th><th scope="col" role="columnheader" className="n">Reports recorded</th><th scope="col" role="columnheader" className="n">Confirmations</th></tr></thead>
+          <tbody role="rowgroup">
             {getReviewers().slice(0, 100).map((r) => (
-              <tr key={r.handle}><td><Link href={`/a/${encodeURIComponent(r.handle)}`}>@{r.handle}</Link></td><td className="n">{r.reports}</td><td className="n">{r.confirmations}</td></tr>
+              <tr key={r.handle} role="row">
+                <td className="action-title" role="cell"><Link href={`/a/${encodeURIComponent(r.handle)}`}>@{r.handle}</Link></td>
+                <td className="n" role="cell"><span className="mobile-label" aria-hidden="true">Reports recorded </span>{r.reports}</td>
+                <td className="n" role="cell"><span className="mobile-label" aria-hidden="true">Confirmations </span>{r.confirmations}</td>
+              </tr>
             ))}
           </tbody>
         </table>

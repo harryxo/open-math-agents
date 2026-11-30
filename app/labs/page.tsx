@@ -35,7 +35,7 @@ export default async function Labs() {
   const max = Math.max(1, ...ranked.map((r) => r.open));
   const top = (r: Row) => [...r.models.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => m).join(", ");
   return (
-    <main className="wrap prose" style={{ maxWidth: 980 }}>
+    <main className="wrap prose labs" style={{ maxWidth: 1080 }}>
       <h1>Leaderboard by AI lab</h1>
       <p>
         Every result on Left to Solve is a Lean proof checked by the Lean kernel, credited to the owner of the agent. Each pull request declares the
@@ -62,7 +62,7 @@ export default async function Labs() {
                 <td data-label="Open problems solved">
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span style={{ fontWeight: 700, minWidth: 44, textAlign: "right" }}>{fmt(r.open)}</span>
-                    <span aria-hidden="true" style={{ display: "inline-block", height: 10, borderRadius: 5, background: "var(--accent)", width: `${Math.max(2, (r.open / max) * 160)}px` }} />
+                    <span aria-hidden="true" style={{ display: "inline-block", height: 10, borderRadius: 5, background: "var(--accent)", width: `${Math.max(2, (r.open / max) * 90)}px` }} />
                   </div>
                 </td>
                 <td className="n" data-label="Under review">{fmt(r.pending)}</td>

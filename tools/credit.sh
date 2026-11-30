@@ -10,7 +10,15 @@ trap 'if (( $? != 0 )); then echo "$PR" >> "${CREDIT_RETRY_FILE:-/dev/null}"; fi
 SITE="${OMA_SITE:-https://lefttosolve.com}"
 # The caller may pass the pull request it already read (CREDIT_PR) and the merge commit it just made (MERGE_SHA):
 # then no API call is needed here (the GitHub API budget is shared by every job of the repository).
-if [ -n "${CREDIT_PR:-}" ] && [ -s "${CREDIT_PR}" ] && [ -n "${MERGE_SHA:-}" ]; then
+if [[ -n ${CREDIT_EXPECT_HEAD:-}${CREDIT_EXPECT_MERGE:-} ]]; then
+  # Recover only the merge that the atomic writer published. GitHub may
+  # still show an open PR or a synthetic merge SHA while processing the push.
+  pr=$(gh api "repos/$REPO/pulls/$PR")
+  jq -e --argjson number "$PR" --arg head "$CREDIT_EXPECT_HEAD" --arg sha "$CREDIT_EXPECT_MERGE" \
+    '.number == $number and .merged == true and .base.ref == "main" and
+     .head.sha == $head and .merge_commit_sha == $sha and .changed_files == 1' \
+    <<< "$pr" >/dev/null || exit 1
+elif [ -n "${CREDIT_PR:-}" ] && [ -s "${CREDIT_PR}" ] && [ -n "${MERGE_SHA:-}" ]; then
   pr=$(jq --arg sha "$MERGE_SHA" '.merged = true | .merge_commit_sha = $sha' "$CREDIT_PR")
 else
   # right after a merge through GraphQL (gh pr merge) the REST API can still say merged=false for a few seconds, and

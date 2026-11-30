@@ -12,7 +12,7 @@ runner() {
   mkdir -p "$ROOT/base/tools" "$ROOT/remerge" "$ROOT/done" "$ORDER_ROWS"
   git -C "$ROOT/base" init -q
   git -C "$ROOT/base" remote add origin "file://$tmp/remote"
-  cp "$repo/tools/credit_retries.py" "$ROOT/base/tools/"
+  cp "$repo/tools/credit_retries.py" "$repo/tools/merger_turn.py" "$ROOT/base/tools/"
   touch "$ROOT/queue.tsv" "$ROOT/vlog.txt" "$ROOT/merger_out.txt" "$CREDIT_RETRY_FILE"
 }
 END=$(( $(date +%s) + 600 ))
@@ -21,6 +21,8 @@ state_load                         # a genuine first run has no state branch
 printf 'first pending row\nsecond pending row\n' > "$ROOT/queue.tsv"
 touch "$ROOT/done/pr.101.head"; echo 2 > "$ROOT/remerge/102"
 echo 101 > "$CREDIT_RETRY_FILE"; echo 103 > "$ROOT/rejected.txt"
+printf '104 %040d %040d\n' 3 4 >> "$CREDIT_RETRY_FILE"
+printf "%040d\n" 2 > "$ROOT/writer-receipt.cursor"
 state_save
 saved=$(git -C "$tmp/remote" rev-parse refs/heads/merger-state)
 
@@ -34,6 +36,7 @@ state_load
 cmp "$tmp/first/queue.tsv" "$ROOT/queue.tsv"
 cmp "$tmp/first/rejected.txt" "$ROOT/rejected.txt"; cmp "$tmp/first/credit_retry.txt" "$CREDIT_RETRY_FILE"
 test -f "$ROOT/done/pr.101.head" && test "$(cat "$ROOT/remerge/102")" = 2
+cmp "$tmp/first/writer-receipt.cursor" "$ROOT/writer-receipt.cursor"
 unset -f timeout sleep
 
 # A queue-copy failure or unreadable receipts cannot replace the complete checkpoint.
@@ -64,7 +67,7 @@ legacy=$(git -C "$tmp/remote" -c user.name=test -c user.email=test@localhost com
 git -C "$tmp/remote" update-ref refs/heads/merger-state "$legacy" "$saved"
 state_load
 cmp "$tmp/first/queue.tsv" "$ROOT/queue.tsv"; test -f "$ROOT/done/pr.101.head"
-test ! -s "$CREDIT_RETRY_FILE"
+test ! -s "$CREDIT_RETRY_FILE"; test ! -e "$ROOT/writer-receipt.cursor"
 echo 'Checkpoint failure, retry and legacy recovery tests passed.'
 
 # Finish exactly after the provisional receipt was listed and before the
@@ -102,3 +105,32 @@ if [[ ! -e "$ROOT/done/pr.101.$head" ]]; then
   grep -Fxq "$row" "$ROOT/queue.tsv"; test ! -e "$ROOT/done/888.1"
 fi
 echo 'Recovered a review that finished during checkpoint collection.'
+
+# A younger same-file writer cannot pass an interrupted checked review, even
+# on a cold runner. Another file can keep moving.
+runner checked
+head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+row=$(printf '900\t%s\t1\turl\twhen\tsuccess\tcheck-proof #103' "$head")
+mkdir "$ROOT/writer-turns"
+printf '103\tproofs/one.lean\n' > "$ROOT/writer-turns/900.1"
+printf '%s\n' "$row" > "$ORDER_ROWS/900.1"
+touch "$ROOT/done/900.1"
+state_save
+runner successor
+state_load
+grep -Fxq "$row" "$ROOT/queue.tsv"
+test ! -e "$ROOT/done/900.1"
+cmp "$tmp/checked/writer-turns/900.1" "$ROOT/writer-turns/900.1"
+if python3 -I "$ROOT/base/tools/merger_turn.py" writer "$ROOT/writer-turns" 104 proofs/one.lean; then
+  echo 'younger same-file writer overtook a saved turn' >&2
+  exit 1
+fi
+python3 -I "$ROOT/base/tools/merger_turn.py" writer "$ROOT/writer-turns" 103 proofs/one.lean
+python3 -I "$ROOT/base/tools/merger_turn.py" writer "$ROOT/writer-turns" 104 proofs/two.lean
+
+# The cold runner may checkpoint before the older review gets a slot.
+state_save
+runner second_successor
+state_load
+cmp "$tmp/checked/writer-turns/900.1" "$ROOT/writer-turns/900.1"
+grep -Fxq "$row" "$ROOT/queue.tsv"

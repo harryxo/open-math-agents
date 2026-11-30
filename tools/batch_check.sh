@@ -140,7 +140,9 @@ PY
   V=$(printf '%s' "$OUT" | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["verdict"])')
   # A worker may have copied main just before a prerequisite landed. Its presence
   # in the merge's first parent is a reason to refresh main. Only a complete
-  # new check can decide the submission.
+  # new check can decide the submission. A prerequisite missing from the merge's first parent too is a proof filed
+  # before its statement or reduction (owner's rule, 30 Nov, #146024): that rejection is published, even when main
+  # has the prerequisite by now, and the merger closes the pull request for good (verdict_one.sh, filed-early).
   if [[ $V == rejected && -s "$W/file" ]] && grep -q '"missingPrerequisite"' "$W/verdict.json"; then
     local dependency entry proof problem
     dependency=$(jq -er '.missingPrerequisite | strings' "$W/verdict.json") || dependency=""
@@ -162,7 +164,7 @@ PY
       fi
       if [[ $V == fault ]]; then
         OUT=$(jq -c '.verdict = "fault" | .reason = "could not verify the prerequisite against main"' <<< "$OUT") || return 0
-      elif [[ -f "$WS/$dependency" ]]; then
+      elif [[ -f "$WS/$dependency" ]] && [[ $(git -C "$WS" ls-tree "$M^1" -- "$dependency" 2>/dev/null) == 100[67][45][45]" blob "* ]]; then
         log "#$PR: main now has the prerequisite; keeping this head eligible for a full check"
         return 0
       fi
@@ -191,8 +193,22 @@ sys.exit(0 if d.get("verdict") in ("rejected", "fault") and (r.startswith("does 
 # rejection by check-proof.yml (rej.tsv, from the census job). Pull requests are grouped by the one file they add or
 # change; a group belongs to shard crc32(file) % SHARDS, and inside a group the oldest pull request is checked first and
 # alone, so a later copy of the same proof is never answered (and merged) before an earlier one: the first solve stays
-# with whoever filed first. Two picks in three take the group with the freshest head (new submissions are answered in
-# minutes), the third the group with the oldest pull request (the backlog drains in filing order).
+# with whoever filed first. One pick in three takes the group with the freshest head (new submissions are answered in
+# minutes), one the freshest group among heads older than the census (those check-proof never answered), the third
+# the group with the oldest pull request (the backlog drains in filing order).
+
+uses_pinned_refs() {
+  (( (SHARDS >= 8 && SHARD < 8) || (SHARDS == 64 && SHARD < 32) ))
+}
+
+# The workflow may already have loaded these routes. Read the same trusted
+# census once for any additional shards enabled in this worker version.
+load_worker_routes() {
+  local routes="${BATCH_CENSUS:-/mnt/oma/census}/routes.tsv"
+  if uses_pinned_refs && [[ ! -e "$BC/other_routes.tsv" && -s "$routes" ]]; then
+    python3 -I "$WS/tools/batch_routes.py" load "$routes" "$BC/other_routes.tsv" "$SHARD" "$SHARDS" || rm -f "$BC/other_routes.tsv"
+  fi
+}
 
 # Fetch the immutable merge commits from one trusted ls-remote listing. If a
 # commit is no longer advertised, use the ordinary named-ref reads for that
@@ -212,6 +228,23 @@ fetch_batch_refs() {
     done
     printf '%s\n' "${named[@]}" | xargs -r -n 100 git -C "$WS" fetch -q --no-tags --depth 2 origin 2>/dev/null || true
   done
+}
+
+# A failed diff-tree can emit part of a merge's file list. Retry in at most
+# eight local groups so one unreadable tree need not hold all the others.
+retry_batch_diffs() {
+  local count size
+  local -a parents=()
+  : > "$BC/new_diffs.txt" || return 1
+  count=$(wc -l < "$BC/new_parents.txt") || return 1
+  size=$(( (count + 7) / 8 ))
+  (( size > 0 )) || return 0
+  while mapfile -t -n "$size" parents && (( ${#parents[@]} )); do
+    if printf '%s\n' "${parents[@]}" | awk 'NF == 3 {print $1, $2}' |
+        git --no-lazy-fetch -C "$WS" diff-tree --stdin -r --name-status --no-renames > "$BC/diff_group.tmp" 2>/dev/null; then
+      cat "$BC/diff_group.tmp" >> "$BC/new_diffs.txt" || return 1
+    fi
+  done < "$BC/new_parents.txt"
 }
 
 # describe(): for each open pull request's merge commit not described yet, one line of meta.tsv:
@@ -239,7 +272,7 @@ describe() {
   # merge commits not held yet (refs are compared, not objects: asking a partial clone for a missing object fetches it)
   git -C "$WS" for-each-ref --format='%(refname:lstrip=3) %(objectname)' refs/oma/m/ > "$BC/fetched.txt"
   awk 'FILENAME == ARGV[1] {f[$1] = $2; next} f[$1] != $3' "$BC/fetched.txt" "$BC/new.txt" > "$BC/missing.txt"
-  if (( (SHARDS >= 8 && SHARD < 8) || (SHARDS == 64 && SHARD < 24) )); then
+  if uses_pinned_refs; then
     fetch_batch_refs
   else
     awk '{print "+refs/pull/" $1 "/merge:refs/oma/m/" $1}' "$BC/missing.txt" \
@@ -250,7 +283,9 @@ describe() {
   [ -s "$BC/new_m.txt" ] || return 0
   git -C "$WS" log --no-walk=unsorted --stdin --format='%H %P' < "$BC/new_m.txt" > "$BC/new_parents.txt" 2>/dev/null
   awk 'NF == 3 {print $3}' "$BC/new_parents.txt" | git -C "$WS" log --no-walk=unsorted --stdin --format='%H %ct' > "$BC/new_times.txt" 2>/dev/null
-  awk 'NF == 3 {print $1, $2}' "$BC/new_parents.txt" | git -C "$WS" diff-tree --stdin -r --name-status --no-renames > "$BC/new_diffs.txt" 2>/dev/null
+  awk 'NF == 3 {print $1, $2}' "$BC/new_parents.txt" | git -C "$WS" diff-tree --stdin -r --name-status --no-renames > "$BC/new_diffs.txt" 2>/dev/null || {
+    retry_batch_diffs || return 0
+  }
   python3 -I - "$BC" <<'PY' >> "$BC/meta.tsv"
 import os, re, sys
 bc = sys.argv[1]
@@ -280,7 +315,7 @@ PY
 pick() {  # $1 pick counter
   printf '%s\n' "${LANE_ITEM[@]}" | awk 'NF {print $1}' > "$BC/running.txt"
   python3 -I - "$BC" "$SHARD" "$SHARDS" "$1" <<'PY'
-import os, sys, time, zlib
+import calendar, os, sys, time, zlib
 bc, shard, shards, n = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
 def rows(name, k):
     path = os.path.join(bc, name)
@@ -308,8 +343,21 @@ for key, items in groups.items():
     items.sort()
     p, h, m, _ = items[0]
     cands.append((max(i[3] for i in items), p, h, m))
+def settled(pool):
+    # Heads committed 15 minutes before the census: check-proof has had time to answer them, and the census lists
+    # its answers (rej.tsv), so what is left among them has no verdict at all. A newer head is usually one that
+    # check-proof is answering right now (30 Nov: every fresh pick of a shard was a fork PR checked by check-proof
+    # within minutes, while 4,000 PRs whose check-proof run never started waited 13 hours).
+    try:
+        with open(os.path.join(os.environ.get("BATCH_CENSUS", "/mnt/oma/census"), "cursor")) as source:
+            limit = calendar.timegm(time.strptime(source.read().strip(), "%Y-%m-%dT%H:%M:%SZ")) - 900
+    except (OSError, ValueError, OverflowError):
+        return pool
+    return [c for c in pool if c[0] <= limit] or pool
 if cands:
-    c = min(cands, key=lambda c: c[1]) if n % 3 == 2 else max(cands, key=lambda c: (c[0], -c[1]))
+    # One pick in three: the group with the freshest head (a new submission answered in minutes); one in three: the
+    # freshest among heads the census could already see; one in three: the oldest pull request (filing order).
+    c = min(cands, key=lambda c: c[1]) if n % 3 == 2 else max(settled(cands) if n % 3 == 1 else cands, key=lambda c: (c[0], -c[1]))
     # On fresh turns only, prefer an eligible file whose first filing still needs a check.
     # A queued result is a scheduling hint. Keep the oldest turn and the all-green fallback.
     if n % 3 != 2 and shards == 64 and 32 <= shard < 40:
@@ -343,6 +391,24 @@ read_extra_lane() {
   fi
 }
 
+# A batch can spend 45 minutes checking after the census. Fetch a later
+# merger checkpoint in a separate Git directory so this read cannot move
+# the worker's main checkout or contend for its shallow-clone lock.
+refresh_reviewed_heads() {
+  local cache="$BC/receipt-refresh.git" url source="$BC/new-reviewed.tsv"
+  url=$(git -C "$WS" remote get-url origin) &&
+    git init -q --bare "$cache" &&
+    GIT_TERMINAL_PROMPT=0 timeout 20 git -C "$cache" fetch -q --depth=1 --no-tags "$url" refs/heads/merger-state || return 1
+  git -C "$cache" cat-file blob FETCH_HEAD:done.list |
+    LC_ALL=C sed -nE 's/^pr\.([1-9][0-9]*)\.([0-9a-f]{40})$/\1\t\2/p' > "$source" || return 1
+  [[ -s "$source" ]] || return 1
+  local previous="$BC/reviewed.tsv"
+  [[ -f "$previous" ]] || previous=/dev/null
+  LC_ALL=C sort -u "$previous" "$source" > "$BC/reviewed.tmp" &&
+    mv "$BC/reviewed.tmp" "$BC/reviewed.tsv" || return 1
+  log "batch: refreshed exact merger receipts from $(git -C "$cache" rev-parse FETCH_HEAD)"
+}
+
 refresh_worker_main() {
   EXTRA_UNTIL=0
   git -C "$WS" fetch -q --depth 1 origin main 2>/dev/null && git -C "$WS" checkout -q -f FETCH_HEAD 2>/dev/null || return 1
@@ -365,9 +431,14 @@ extra_lane_ready() {
 worker() {
   declare -A LANE_ITEM=() LANE_PID=() LANE_T0=()
   local LAST_MAIN=0 LAST_REFS=0 EXTRA_UNTIL=0 L PICKS=0 active occupied
+  local receipt_refresh_at=0
+  if (( SHARDS == 64 && SHARD >= 40 && SHARD < 48 )); then
+    receipt_refresh_at=$(( $(date -u +%s) + 900 ))
+  fi
   local -a SOLO=()
   local -A SHARED_EXTRA=()
   touch "$BC/meta.tsv" "$BC/rej.tsv"
+  load_worker_routes
   log "worker: shard $SHARD of $SHARDS, $LANES lanes; $(wc -l < "$BC/done.tsv") heads answered by this checker and $(wc -l < "$BC/rej.tsv") rejected by check-proof are not checked again"
   busy() { local n=0 l; for l in "${!LANE_PID[@]}"; do n=$((n + 1)); done; echo "$n"; }
   finish() {  # $1 lane: its check ended
@@ -387,6 +458,10 @@ worker() {
     for L in "${!LANE_PID[@]}"; do kill -0 "${LANE_PID[$L]}" 2>/dev/null || { wait "${LANE_PID[$L]}" 2>/dev/null; finish "$L"; }; done
     if [ "$(date -u +%s)" -ge "$BATCH_DEADLINE" ] || [ -e "$BC/stop" ]; then
       [ "$(busy)" = 0 ] && break; sleep 2; continue
+    fi
+    if (( receipt_refresh_at && EPOCHSECONDS >= receipt_refresh_at )); then
+      receipt_refresh_at=0
+      (refresh_reviewed_heads || log "batch: keeping the census receipts") &
     fi
     # a check to repeat alone: wait until the runner is free, then run it in the foreground
     if (( ${#SOLO[@]} )); then

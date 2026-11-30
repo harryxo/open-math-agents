@@ -25,8 +25,7 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a007857.main := by
     linear_combination h
   have closed (m : ℕ) : a (m + 1) = (2 * T m - C m) / (m + 1) := by simp [a, T, C]
   -- Rewrite each shifted binomial coefficient in terms of the two unshifted ones.
-  simp only [show k + 4 - 1 = k + 3 by omega, show k + 4 - 2 = k + 2 by omega,
-    show k + 4 - 3 = k + 1 by omega, closed]
+  simp [closed]
   rw [tstep (k + 2), tstep (k + 1), tstep k, cstep (k + 2), cstep (k + 1), cstep k]
   push_cast
   field_simp

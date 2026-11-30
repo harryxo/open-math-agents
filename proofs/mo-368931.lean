@@ -18,9 +18,7 @@ theorem OMA.solution : type_of% @OMA.S_mo_368931.main := by
   rw [expansion, extractCount, AddMonoidAlgebra.coeff_sum]
   change _ = Finsupp.sum _ f
   rw [← Finsupp.sum_finsetSum_index z add, Finset.card_filter]
-  apply Finset.sum_congr rfl
-  intro G _
+  refine Finset.sum_congr rfl fun G _ => ?_
   rw [AddMonoidAlgebra.coeff_single, Finsupp.sum_single_index (z _)]
-  have h : hasCounts k d (∑ i, rowWeight (G i)) ↔ edgeCount G = k ∧ leafCount G = d := by
-    simp [hasCounts, edgeCount, leafCount, rowWeight, Prod.fst_sum, Prod.snd_sum, Finset.sum_apply]
-  simp [f, h]
+  simp [f, hasCounts, edgeCount, leafCount, rowWeight, Prod.fst_sum, Prod.snd_sum, Finset.sum_apply]
+  congr

@@ -192,12 +192,8 @@ set_option maxHeartbeats 4000000 in
 theorem OMA.solution : type_of% @OMA.S_oeis_a308823.main := by
   intro n hn
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 20 := ⟨n - 20, by omega⟩
-  simp only [show m + 20 - 1 = m + 19 by omega, show m + 20 - 2 = m + 18 by omega, show m + 20 - 6 = m +
-    14 by omega, show m + 20 - 7 = m + 13 by omega, show m + 20 - 8 = m + 12 by omega, show m +
-    20 - 9 = m + 11 by omega, show m + 20 - 10 = m + 10 by omega, show m + 20 - 11 = m + 9 by
-    omega, show m + 20 - 12 = m + 8 by omega, show m + 20 - 13 = m + 7 by omega, show m + 20 -
-    14 = m + 6 by omega, show m + 20 - 18 = m + 2 by omega, show m + 20 - 19 = m + 1 by omega,
-    show m + 20 - 20 = m by omega, PA308823.a_eq]
+  simp only [PA308823.a_eq]
+  simp
   have hR2_12 : (PA308823.N2 (m + 13) : ℤ) + PA308823.N2 (m + 12) = ((m : ℤ) + 12) + 2 := by
     exact_mod_cast PA308823.relR2 (m + 12)
   have hR2_13 : (PA308823.N2 (m + 14) : ℤ) + PA308823.N2 (m + 13) = ((m : ℤ) + 13) + 2 := by
@@ -262,11 +258,7 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a308823.main := by
     exact_mod_cast PA308823.relS5 (m + 14)
   have hS5_15 : (PA308823.S5 (m + 20) : ℤ) = PA308823.S5 (m + 15) + PA308823.N5 (m + 15) + PA308823.N4 (m + 19) := by
     exact_mod_cast PA308823.relS5 (m + 15)
-  linear_combination ((1 : ℤ)) * hR2_12 + ((-2 : ℤ)) * hR2_13 + ((1 : ℤ)) * hR2_14 + ((1 : ℤ)) * hR3_12 + ((-1 :
-    ℤ)) * hR3_13 + ((-1 : ℤ)) * hR3_14 + ((1 : ℤ)) * hR3_15 + ((-1 : ℤ)) * hR4_9 + ((1 : ℤ)) *
-    hR4_10 + ((1 : ℤ)) * hR4_11 + ((-1 : ℤ)) * hR4_13 + ((-1 : ℤ)) * hR4_14 + ((1 : ℤ)) * hR4_15
-    + ((1 : ℤ)) * hR5_0 + ((-1 : ℤ)) * hR5_1 + ((-1 : ℤ)) * hR5_2 + ((2 : ℤ)) * hR5_5 + ((-1 :
-    ℤ)) * hR5_8 + ((-1 : ℤ)) * hR5_9 + ((1 : ℤ)) * hR5_10 + ((-1 : ℤ)) * hS5_0 + ((1 : ℤ)) *
-    hS5_1 + ((1 : ℤ)) * hS5_2 + ((-1 : ℤ)) * hS5_5 + ((-1 : ℤ)) * hS5_6 + ((-1 : ℤ)) * hS5_7 +
-    ((1 : ℤ)) * hS5_8 + ((1 : ℤ)) * hS5_9 + ((1 : ℤ)) * hS5_10 + ((-1 : ℤ)) * hS5_13 + ((-1 :
-    ℤ)) * hS5_14 + ((1 : ℤ)) * hS5_15
+  linear_combination hR2_12 - 2*hR2_13 + hR2_14 + hR3_12 - hR3_13 - hR3_14 + hR3_15 - hR4_9 +
+    hR4_10 + hR4_11 - hR4_13 - hR4_14 + hR4_15 + hR5_0 - hR5_1 - hR5_2 + 2*hR5_5 - hR5_8 -
+    hR5_9 + hR5_10 - hS5_0 + hS5_1 + hS5_2 - hS5_5 - hS5_6 - hS5_7 + hS5_8 + hS5_9 + hS5_10 -
+    hS5_13 - hS5_14 + hS5_15

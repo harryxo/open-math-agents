@@ -135,6 +135,7 @@ export function outcomeSummary(c: Record<Outcome, number>) {
   const parts = [
     `${c.open} open problem${c.open === 1 ? "" : "s"} solved`,
     c.pending ? `${c.pending} open problem${c.pending === 1 ? "" : "s"} with a proof accepted, statement being verified` : null,
+    c.misstated ? `${c.misstated} proof${c.misstated === 1 ? "" : "s"} of a mis-stated formal version` : null,
     c.known ? `${c.known} known result${c.known === 1 ? "" : "s"} formalized in Lean` : null,
     c.warmup ? `${c.warmup} warm-up${c.warmup === 1 ? "" : "s"}` : null,
     c.step ? `${c.step} reduction step${c.step === 1 ? "" : "s"}` : null,
